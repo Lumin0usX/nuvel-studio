@@ -500,6 +500,14 @@ body.sidebar-collapsed { --sidebar-width: 72px; }
   .setting-row:has(.switch) { flex-wrap: nowrap; } .setting-row:has(.switch) > div:first-child { flex-basis: auto; }
   .history-toolbar { flex-wrap: wrap; } .history-toolbar .search-field { flex-basis: 100%; max-width: none; }
   .path-input { flex-wrap: wrap; } .path-input input { flex-basis: 100%; }
+  /* An explicitly expanded sidebar can leave a narrow content column. */
+  .page-heading, .section-heading, .sources-toggle h2, .settings-save { flex-wrap: wrap; }
+  .page-heading > div, .setting-row > div { min-width: 0; overflow-wrap: anywhere; }
+  .setting-row select, .history-toolbar select { min-width: 0; }
+  .history-toolbar select { width: 100%; }
+  .primary-button, .secondary-button, .text-button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .primary-button > span, .secondary-button > span { min-width: 0; }
+  .platform-grid { grid-template-columns: repeat(auto-fill,minmax(min(156px,100%),1fr)); }
 }
 @media (max-width: 479px) {
   main { padding-left: 16px; padding-right: 16px; } .topbar { padding: 0 16px; } #connection-label { display: none; }
@@ -509,6 +517,8 @@ body.sidebar-collapsed { --sidebar-width: 72px; }
   .platform-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .settings-save { flex-direction: column; align-items: flex-start; } .settings-save .primary-button { width: 100%; }
   .transfer-row { flex-wrap: wrap; } .transfer-body { flex-basis: calc(100% - 60px); } .transfer-right { margin-left: 56px; }
+  .format-control { flex-wrap: wrap; }
+  .transfer-right { flex-wrap: wrap; min-width: 0; max-width: calc(100% - 56px); }
 }
 /* The composer's actual width takes precedence over viewport fallbacks. */
 @container (max-width: 660px) {
