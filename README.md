@@ -56,9 +56,9 @@ and credentials, `local.nuvelstudio.app`, `nuvel-obsidian-preferences-v1`, and
 
 **2.0 is an unreleased packaging boundary.** Older packaged versions require a
 one-time installation of the new package; their updater cannot consume the new
-archive names, roots or product IDs. Configure private-repository access again
-for the new credential namespace. Existing downloads are unaffected. The new
-source and updater target `Lumin0usX/nuvel-studio`.
+archive names, roots or product IDs. Public releases need no token; private
+access, when needed, uses the new credential namespace. Existing downloads are
+unaffected. The new source and updater target `Lumin0usX/nuvel-studio`.
 
 Source-folder updates on macOS can migrate the already-branded 1.1.2–1.x app
 automatically: the builder checks its historical bundle ID, build marker,
@@ -116,13 +116,17 @@ The following describes the existing updater for previously installed copies.
 No packaged update is currently distributed; retaining this functionality does
 not mean an update download is available.
 
-Use **Settings → App updates → Check for updates**. For this private repository,
-expand **Private repository access** and save a fine-grained GitHub token scoped
-to **Lumin0usX/nuvel-studio**, with **Contents: read-only**. Windows Credential
+Use **Settings → App updates → Check for updates**. Public releases are checked
+anonymously, without opening the credential store or sending a saved token.
+An expired token therefore does not block public updates. Only if GitHub requires
+private access, expand **Private repository access** and save a fine-grained token
+scoped to **Lumin0usX/nuvel-studio**, with **Contents: read-only**. Windows Credential
 Manager or macOS Keychain stores it; it is not written to preferences, release
 files, localStorage or the source repository. Use **Remove saved access** to
 delete the saved credential. Browser GitHub sign-in alone does not authenticate
 the desktop updater.
+Private repositories still require authorized access. This behavior does not
+change repository visibility. Downloads use the same access mode as the check.
 If the OS credential store is unavailable, access is kept in memory for the
 current session only and the app clearly says so; no plain-text fallback is used.
 
@@ -138,7 +142,16 @@ Network or access failures leave the existing app usable.
 Source users must build **this version once** to enable packaged installation.
 Source launches can check releases but cannot replace the running Python
 environment in-app. Earlier package identities need the new one-time installation.
-Until a release is published, the app reports that no packaged release is available.
+Source-only release entries, historical tags and packages for a different platform
+are not offered as updates. If none include this platform's package, the app
+reports that no ready-to-use release is available. A package that is advertised
+must still pass manifest, hash, layout and native startup checks.
+
+These changes apply to newly built apps. They cannot patch the updater inside an
+already installed 1.x binary; that migration requires the one-time installation
+described above. Source clones from before the history remediation also require
+a separate, backup-preserving migration: the folder updater deliberately refuses
+diverged history instead of resetting it or discarding local files.
 
 ### Publication controls (maintainer)
 

@@ -20,6 +20,7 @@ class AppUpdates:
         self.cancel = threading.Event()
         self.token = ''
         self.release = None
+        self.client = None
         self.plan = None
         self.stage = None
         self.state = dict(current=VERSION, repository=REPOSITORY, phase='idle', percent=0,
@@ -83,17 +84,30 @@ class AppUpdates:
         return self._start('checking', self._check)
 
     def _check(self):
+        # A failed recheck must never leave an older downloadable offer active.
+        session_only = self.state['session_only']
+        self.release = None
+        self.set(latest='', notes='', authenticated=False, session_only=False)
         if not self.state['platform']:
             raise UpdateError('unsupported_system')
-        if not self.token:
-            try:
-                self.token = credential()
-            except (OSError, subprocess.SubprocessError):
-                self.set(session_only=True)
-        self.set(authenticated=bool(self.token))
-        if not self.token:
-            raise UpdateError('access_required')
-        self.release = ReleaseClient(self.token).latest(self.state['platform'])
+        # Public checks must not prompt Keychain/Credential Manager or send a
+        # previously saved (possibly expired) token. Private access is optional.
+        self.client = ReleaseClient('')
+        try:
+            self.release = self.client.latest(self.state['platform'])
+        except UpdateError as exc:
+            if exc.code != 'access_required':
+                raise
+            if not self.token:
+                try:
+                    self.token = credential()
+                except (OSError, subprocess.SubprocessError):
+                    raise UpdateError('credential_error') from None
+            if not self.token:
+                raise
+            self.client = ReleaseClient(self.token)
+            self.release = self.client.latest(self.state['platform'])
+            self.set(authenticated=True, session_only=session_only)
         if self.release:
             self.set(phase='available', latest=self.release['version'], notes=self.release['notes'])
         else:
@@ -118,7 +132,8 @@ class AppUpdates:
         self.stage = stage
         archive = stage / 'package.zip'
         try:
-            ReleaseClient(self.token).download(self.release, archive,
+            # Use the same authentication mode as the successful check.
+            self.client.download(self.release, archive,
                 lambda percent: self.set(percent=percent), self.cancel)
             self.set(phase='verifying')
             if self.cancel.is_set():

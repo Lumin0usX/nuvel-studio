@@ -204,6 +204,28 @@ class MacDistributionTests(unittest.TestCase):
         self.assertEqual(list((candidate / 'Contents/MacOS').iterdir()),
                          [executable_in(candidate, 'macos-arm64')])
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS ditto archive tools required')
+    def test_unicode_zip_preserves_file_bytes_modes_and_framework_links(self):
+        resources = self.built / 'Contents/Resources'; resources.mkdir()
+        original = resources / 'ภาพ 日本語 简体中文.txt'
+        original.write_bytes(b'unchanged resource bytes')
+        executable = self.built / 'Contents/MacOS' / DISPLAY_NAME
+        executable.chmod(0o755)
+        framework = self.built / 'Contents/Frameworks/Test.framework/Versions/A'
+        framework.mkdir(parents=True)
+        (framework / 'Test').write_bytes(b'framework')
+        (framework.parent / 'Current').symlink_to('A', target_is_directory=True)
+        archive = self.project / 'unicode.zip'
+        distribution.archive_bundle(self.built, archive)
+        with zipfile.ZipFile(archive) as package:
+            self.assertIsNone(package.testzip())
+            self.assertEqual(package.read(distribution.APP_NAME + '/Contents/Resources/' + original.name), original.read_bytes())
+            self.assertTrue(all(item.flag_bits & 0x800 for item in package.infolist()))
+        candidate = unpack(archive, self.project / 'unicode-unpacked', 'macos-arm64')
+        self.assertEqual((candidate / 'Contents/Resources' / original.name).read_bytes(), original.read_bytes())
+        self.assertTrue((candidate / 'Contents/Frameworks/Test.framework/Versions/Current').is_symlink())
+        self.assertEqual((candidate / 'Contents/MacOS' / DISPLAY_NAME).stat().st_mode & 0o777, 0o755)
+
     def test_os_launch_success_without_native_proof_is_rejected(self):
         with patch.object(distribution.subprocess, 'run'):
             with self.assertRaisesRegex(RuntimeError, 'did not complete'):

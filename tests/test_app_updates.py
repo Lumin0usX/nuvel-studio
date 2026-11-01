@@ -80,7 +80,8 @@ class ReleaseTransportTests(unittest.TestCase):
 
     def test_newest_stable_semantic_version_and_empty_repository(self):
         items = [dict(tag_name='v1.99.0', draft=True), dict(tag_name='v2.0.0-beta', prerelease=True),
-                 dict(tag_name='v1.9.0'), dict(tag_name='v1.10.0')]
+                 dict(tag_name='v1.9.0', assets=[dict(name=releases.ASSETS['windows-x64'], state='uploaded')]),
+                 dict(tag_name='v1.10.0', assets=[dict(name=releases.ASSETS['windows-x64'], state='uploaded')])]
         with patch.object(self.client, 'json', return_value=items), patch.object(self.client, 'resolve') as resolve:
             self.client.latest('windows-x64')
             self.assertEqual(resolve.call_args.args[0]['tag_name'], 'v1.10.0')
@@ -124,6 +125,38 @@ def fixture_bundle(path, version=VERSION):
 
 
 class InstallTransactions(unittest.TestCase):
+    def test_existing_extraction_directory_cannot_redirect_writes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / 'existing'; destination.mkdir()
+            outside = root / 'outside'; outside.mkdir()
+            try:
+                (destination / 'NÜVEL Studio').symlink_to(outside, target_is_directory=True)
+            except OSError:
+                # The empty pre-existing destination must also be rejected on
+                # accounts without symlink permission, including Windows.
+                pass
+            with zipfile.ZipFile(root / 'app.zip', 'w') as package:
+                package.writestr('NÜVEL Studio/probe', b'must not escape')
+            with self.assertRaises(releases.UpdateError):
+                installer.unpack(root / 'app.zip', destination, 'windows-x64')
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_mismatched_local_zip_filename_is_rejected_before_native_extraction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); archive = root / 'mismatch.zip'
+            name = 'NÜVEL Studio.app/inside'
+            with zipfile.ZipFile(archive, 'w') as package:
+                package.writestr(name, b'payload')
+            data = bytearray(archive.read_bytes())
+            start = 30
+            data[start:start+len(name.encode())] = name.replace('inside', 'escape').encode()
+            archive.write_bytes(data)
+            with patch.object(installer.subprocess, 'run') as run, self.assertRaises(releases.UpdateError):
+                installer.unpack(archive, root / 'new', 'macos-arm64')
+            run.assert_not_called()
+            self.assertFalse((root / 'new').exists())
+
     def test_windows_executable_must_be_a_file_with_the_product_name(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = fixture_bundle(Path(temporary) / 'app')
@@ -274,6 +307,25 @@ class InstallTransactions(unittest.TestCase):
 
 
 class UpdateServiceTests(unittest.TestCase):
+    def test_public_release_check_does_not_require_or_create_a_token(self):
+        service = app_updates.AppUpdates(); service.set(platform='windows-x64')
+        with patch.object(app_updates, 'credential', return_value='') as store, \
+                patch.object(app_updates, 'ReleaseClient') as client:
+            client.return_value.latest.return_value = None
+            service._check()
+        store.assert_not_called()
+        client.assert_called_once_with('')
+        self.assertEqual(service.snapshot()['phase'], 'up_to_date')
+        self.assertFalse(service.snapshot()['authenticated'])
+
+    def test_anonymous_private_release_check_still_requires_authorized_access(self):
+        service = app_updates.AppUpdates(); service.set(platform='macos-arm64')
+        with patch.object(app_updates, 'credential', return_value=''), \
+                patch.object(app_updates.ReleaseClient, 'latest', side_effect=releases.UpdateError('access_required')):
+            service._run(service._check)
+        self.assertEqual(service.snapshot()['error'], 'access_required')
+        self.assertIsNone(service.plan)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows Credential Manager required')
     def test_windows_secure_store_round_trip_uses_only_a_disposable_credential(self):
         import uuid

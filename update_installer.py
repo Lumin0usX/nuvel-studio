@@ -82,7 +82,12 @@ def check_bundle(bundle, key, version=None):
 def unpack(archive, destination, key):
     """Validate every path/link before extraction, including native framework symlinks."""
     root_name = 'NÜVEL Studio' if key == 'windows-x64' else 'NÜVEL Studio.app'
-    destination = Path(destination).resolve()
+    destination = Path(destination)
+    # A pre-existing child symlink could redirect extraction before our final
+    # link check. Only extract into a newly created private directory.
+    if destination.exists() or destination.is_symlink():
+        raise UpdateError('invalid_package')
+    destination = destination.resolve()
     with zipfile.ZipFile(archive) as package:
         items = package.infolist()
         if len(items) > 100000 or sum(item.file_size for item in items) > 4 * 1024**3:
@@ -90,6 +95,13 @@ def unpack(archive, destination, key):
         links, names = {}, set()
         for item in items:
             name = item.orig_filename
+            # Native extractors must see the same local names we validate in
+            # the central directory. zipfile checks agreement on open().
+            try:
+                with package.open(item):
+                    pass
+            except (zipfile.BadZipFile, RuntimeError, NotImplementedError, UnicodeError):
+                raise UpdateError('invalid_package') from None
             parts = PurePosixPath(name).parts
             if '\\' in name or ':' in name or name.startswith('/') or not parts or '..' in parts or \
                     any(part.endswith((' ', '.')) or any(ord(c) < 32 for c in part) for part in parts):
@@ -126,6 +138,10 @@ def unpack(archive, destination, key):
             if any(unicodedata.normalize('NFC', str(parent)).casefold() in folded_links for parent in path.parents):
                 raise UpdateError('invalid_package')
         # Resolve symlink chains on the actual staged tree before trusting the bundle.
+        try:
+            destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+        except FileExistsError:
+            raise UpdateError('invalid_package') from None
         if key == 'macos-arm64' and sys.platform == 'darwin':
             subprocess.run(['/usr/bin/ditto', '-x', '-k', str(archive), str(destination)],
                            check=True, capture_output=True, timeout=180)

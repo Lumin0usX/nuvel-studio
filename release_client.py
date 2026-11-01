@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Lumin0usX
 
-"""Read one private GitHub release; credentials never follow asset redirects."""
+"""Read public or authorized private releases; strip credentials on redirects."""
 import hashlib
 import json
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 from app_version import REPOSITORY, VERSION, version_tuple
+from secure_http import verified_context
 
 MAX_PACKAGE = 2 * 1024**3
 ASSETS = {'windows-x64': 'NUVEL-Studio-Windows-x64.zip', 'macos-arm64': 'NUVEL-Studio-macOS-arm64.zip'}
@@ -39,7 +40,7 @@ class ReleaseRedirect(HTTPRedirectHandler):
 class ReleaseClient:
     def __init__(self, token):
         self.token = token
-        self.opener = build_opener(ReleaseRedirect())
+        self.opener = build_opener(ReleaseRedirect(), HTTPSHandler(context=verified_context()))
 
     def open(self, path, binary=False):
         # Only API paths are accepted; never authenticate a URL from release text.
@@ -70,6 +71,8 @@ class ReleaseClient:
             raise UpdateError('invalid_release') from None
 
     def latest(self, platform_key):
+        if platform_key not in ASSETS:
+            raise UpdateError('unsupported_system')
         # An empty list is different from a private repository we cannot access.
         prefix = '/repos/' + REPOSITORY + '/releases/'
         releases = self.json(prefix.rstrip('/') + '?per_page=20')
@@ -82,9 +85,19 @@ class ReleaseClient:
                     stable.append((version_tuple(release['tag_name']), release))
             except (KeyError, ValueError, TypeError, AttributeError):
                 continue
-        if not stable:
-            raise UpdateError('no_release')
-        return self.resolve(max(stable, key=lambda item: item[0])[1], platform_key)
+        for _, release in sorted(stable, key=lambda item: item[0], reverse=True):
+            assets = release.get('assets', [])
+            if not isinstance(assets, list) or any(not isinstance(asset, dict) for asset in assets):
+                raise UpdateError('invalid_release')
+            # Tags/source archives are not installable updates. Other-platform
+            # releases also must not mask the latest package for this platform.
+            if not any(asset.get('name') == ASSETS[platform_key] and
+                       asset.get('state') == 'uploaded' for asset in assets):
+                continue
+            # Once a package is advertised, fail closed if its manifest/hash is
+            # invalid; never silently fall back past a broken native release.
+            return self.resolve(release, platform_key)
+        raise UpdateError('no_release')
 
     def resolve(self, release, platform_key):
         try:

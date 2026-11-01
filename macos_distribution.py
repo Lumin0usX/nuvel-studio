@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 import plistlib
 import subprocess
+import struct
 import tempfile
 import uuid
 import unicodedata
+import zipfile
 
 from app_version import DISPLAY_NAME, version_tuple
 
@@ -81,6 +83,44 @@ def archive_bundle(app, destination):
         raise ValueError('The archive must contain ' + APP_NAME)
     subprocess.run(['/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent',
                     str(app), str(destination)], check=True, capture_output=True)
+    _mark_ditto_utf8(destination)
+
+
+def _mark_ditto_utf8(archive):
+    """Mark our new ditto ZIP's UTF-8 names without recompressing signed data.
+
+    ditto can omit bit 11 despite writing UTF-8. Fix both headers, preserving
+    resource forks, permissions, symlinks, compression and file offsets. Never
+    use this to reinterpret an untrusted downloaded archive.
+    """
+    patches = []
+    with zipfile.ZipFile(archive) as package, Path(archive).open('rb') as stream:
+        central = package.start_dir
+        for item in package.infolist():
+            stream.seek(central)
+            header = stream.read(46)
+            if len(header) != 46 or header[:4] != b'PK\x01\x02':
+                raise RuntimeError('Invalid ditto ZIP central header.')
+            name_size, extra_size, comment_size = struct.unpack_from('<HHH', header, 28)
+            name = stream.read(name_size)
+            name.decode('utf-8', errors='strict')
+            stream.seek(item.header_offset)
+            local = stream.read(30)
+            if len(local) != 30 or local[:4] != b'PK\x03\x04':
+                raise RuntimeError('Invalid ditto ZIP local header.')
+            local_size = struct.unpack_from('<H', local, 26)[0]
+            if stream.read(local_size) != name:
+                raise RuntimeError('ZIP local and central filenames disagree.')
+            patches.extend(((central + 8, struct.unpack_from('<H', header, 8)[0] | 0x800),
+                            (item.header_offset + 6, struct.unpack_from('<H', local, 6)[0] | 0x800)))
+            central += 46 + name_size + extra_size + comment_size
+    with Path(archive).open('r+b') as stream:
+        for offset, flags in patches:
+            stream.seek(offset)
+            stream.write(struct.pack('<H', flags))
+    with zipfile.ZipFile(archive) as package:
+        if package.testzip() is not None:
+            raise RuntimeError('The new Unicode ZIP failed its CRC check.')
 
 
 def _exists(path):
