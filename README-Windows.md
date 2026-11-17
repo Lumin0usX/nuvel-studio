@@ -1,5 +1,9 @@
 # NÜVEL Studio — Windows x64
 
+ผลตรวจล่าสุดและขั้นตอนเผยแพร่: [audit](legal/AUDIT.md),
+[release checklist](legal/RELEASING.md) และ [LICENSE recommendation](legal/LICENSE-RECOMMENDATION.md)
+การทดสอบ native Windows ของรอบนี้ยังไม่ได้รัน; ไม่มี release ที่ออกอัตโนมัติ
+
 > สถานะ 2026-10-31: build ใหม่ต้องกำหนด `NUVEL_FFMPEG_BUNDLE` เป็น FFmpeg แบบ
 > LGPL ที่มี source/build materials ไม่ใช้ GPL binary จาก imageio ในแพ็กใหม่
 > ยังไม่มี LGPL binary ของ Windows ที่ตรวจจริงในรอบนี้ ดู [ข้อกำหนด](legal/FFMPEG-LGPL.md)

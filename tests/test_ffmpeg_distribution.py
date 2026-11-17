@@ -2,13 +2,16 @@
 # Copyright © 2026 Lumin0usX
 
 import json
+import io
+import struct
+import tarfile
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from dependency_audit import digest
-from ffmpeg_distribution import selected_bundle, validate_bundle
+from ffmpeg_distribution import selected_bundle, validate_bundle, stage_runtime
 from mp4_compatibility import h264_encoder_options
 from media_quality import media_options
 
@@ -19,13 +22,25 @@ CONFIG = '--disable-gpl --disable-nonfree --disable-version3 --disable-autodetec
 class FFmpegDistributionTests(unittest.TestCase):
     def bundle(self, root, target='macos-arm64'):
         filename = 'ffmpeg.exe' if target == 'windows-x64' else 'ffmpeg'
-        (root / filename).write_bytes(b'not a real executable; probe is mocked')
+        if target == 'windows-x64':
+            header = bytearray(80); header[:2] = b'MZ'
+            struct.pack_into('<I', header, 60, 64)
+            header[64:70] = b'PE\0\0\x64\x86'
+        else:
+            header = b'\xcf\xfa\xed\xfe' + struct.pack('<I', 0x100000c) + bytes(56)
+        (root / filename).write_bytes(header)  # header fixture, never executed
         source = root / 'source'; source.mkdir()
         roles = dict(ffmpeg_source='source/ffmpeg.tar.xz', ffmpeg_license='source/COPYING.LGPLv2.1',
                      build_script='source/build.sh', build_log='source/build.log',
                      library_inventory='source/libraries.json')
         for name in [*roles.values(), 'source/lame.tar.gz', 'source/LAME-COPYING']:
             (root / name).write_text('test material')
+        for archive_name, names in [('source/ffmpeg.tar.xz', ['configure', 'libavcodec/version.h', 'ffbuild/version.sh', 'COPYING.LGPLv2.1']),
+                                ('source/lame.tar.gz', ['COPYING', 'configure'])]:
+            with tarfile.open(root / archive_name, 'w') as archive:
+                for name in names:
+                    member = tarfile.TarInfo('fixture/' + name); member.size = 7
+                    archive.addfile(member, io.BytesIO(b'fixture'))
         (source / 'libraries.json').write_text(json.dumps([
             dict(name='libmp3lame', license='LGPL-2.0-or-later', source='source/lame.tar.gz',
                  license_file='source/LAME-COPYING'),
@@ -38,7 +53,57 @@ class FFmpegDistributionTests(unittest.TestCase):
     def evidence(self, config=CONFIG, license='GNU Lesser General Public License version 2.1 or later'):
         return dict(configuration=config, gpl_enabled='--enable-gpl' in config,
                     nonfree_enabled='--enable-nonfree' in config, version3_enabled='--enable-version3' in config,
-                    outputs=dict(license=dict(stdout=license, stderr='')))
+                    outputs=dict(license=dict(stdout=license, stderr=''), buildconf=dict(stdout=config, stderr='')))
+
+    def test_wrong_architecture_or_placeholder_source_is_rejected_before_execution(self):
+        for fault in ('architecture', 'source', 'empty_log', 'unsafe_source', 'empty_library_notice', 'directory_source'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp); manifest = self.bundle(root)
+                if fault == 'architecture':
+                    (root / 'ffmpeg').write_bytes(b'\xcf\xfa\xed\xfe' + struct.pack('<I', 0x1000007) + bytes(56))
+                elif fault == 'source':
+                    (root / 'source/ffmpeg.tar.xz').write_text('not source')
+                elif fault == 'empty_log':
+                    (root / 'source/build.log').write_bytes(b'')
+                elif fault == 'empty_library_notice':
+                    (root / 'source/LAME-COPYING').write_bytes(b'')
+                elif fault == 'directory_source':
+                    with tarfile.open(root / 'source/ffmpeg.tar.xz', 'w') as archive:
+                        for name in ('configure', 'libavcodec/version.h', 'ffbuild/version.sh', 'COPYING.LGPLv2.1'):
+                            member = tarfile.TarInfo(name); member.type = tarfile.DIRTYPE
+                            archive.addfile(member)
+                else:
+                    with tarfile.open(root / 'source/ffmpeg.tar.xz', 'w') as archive:
+                        archive.addfile(tarfile.TarInfo('../outside'))
+                manifest['files'] = {p.relative_to(root).as_posix(): digest(p) for p in root.rglob('*')
+                                     if p.is_file() and p.name != 'manifest.json'}
+                (root / 'manifest.json').write_text(json.dumps(manifest))
+                with patch('ffmpeg_distribution.ffmpeg_evidence') as probe, self.assertRaises(RuntimeError):
+                    validate_bundle(root, 'macos-arm64')
+                probe.assert_not_called()
+
+    def test_buildconf_must_corroborate_the_version_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); self.bundle(root)
+            evidence = self.evidence(); evidence['outputs']['buildconf']['stdout'] = '--different-config'
+            with patch('ffmpeg_distribution.ffmpeg_evidence', return_value=evidence), self.assertRaisesRegex(RuntimeError, 'buildconf'):
+                validate_bundle(root, 'macos-arm64')
+
+    def test_runtime_staging_keeps_reviewed_libraries_and_rechecks_input_hashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'bundle'; root.mkdir(); manifest = self.bundle(root)
+            library = root / 'lib/libfixture.dylib'; library.parent.mkdir()
+            library.write_bytes((root / 'ffmpeg').read_bytes())
+            manifest['files']['lib/libfixture.dylib'] = digest(library)
+            (root / 'manifest.json').write_text(json.dumps(manifest))
+            destination = Path(tmp) / 'staged'
+            args = stage_runtime(root / 'ffmpeg', destination, ':')
+            self.assertIn(str(destination / 'lib/libfixture.dylib') + ':bin/lib', args)
+            self.assertEqual(digest(destination / 'lib/libfixture.dylib'), digest(library))
+            self.assertFalse((destination / 'source').exists())
+            library.write_bytes(b'tampered after validation')
+            with self.assertRaisesRegex(RuntimeError, 'changed before staging'):
+                stage_runtime(root / 'ffmpeg', Path(tmp) / 'rejected', ':')
 
     def test_both_platforms_accept_source_bearing_lgpl_evidence(self):
         for target in ('macos-arm64', 'windows-x64'):
@@ -84,6 +149,18 @@ class FFmpegDistributionTests(unittest.TestCase):
             with patch('ffmpeg_distribution.ffmpeg_evidence', return_value=self.evidence(CONFIG + ' --enable-libopus')):
                 with self.assertRaisesRegex(RuntimeError, 'source inventory'):
                     validate_bundle(root, 'macos-arm64')
+
+    def test_a_lesser_license_banner_cannot_override_a_declared_gpl_library(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); manifest = self.bundle(root)
+            path = root / 'source/libraries.json'
+            libraries = json.loads(path.read_text()); libraries[0]['license'] = 'GPL-3.0-only'
+            path.write_text(json.dumps(libraries))
+            manifest['files']['source/libraries.json'] = digest(path)
+            (root / 'manifest.json').write_text(json.dumps(manifest))
+            with patch('ffmpeg_distribution.ffmpeg_evidence') as probe, self.assertRaisesRegex(RuntimeError, 'license requires review'):
+                validate_bundle(root, 'macos-arm64')
+            probe.assert_not_called()
 
     def test_unconfigured_builder_never_falls_back_to_imageio_gpl(self):
         with patch.dict('os.environ', {}, clear=True), self.assertRaisesRegex(RuntimeError, 'NUVEL_FFMPEG_BUNDLE'):

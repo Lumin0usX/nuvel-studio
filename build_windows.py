@@ -40,7 +40,7 @@ def build():
     from Microsoft.Web.WebView2.Core import CoreWebView2Environment
     if not CoreWebView2Environment.GetAvailableBrowserVersionString():
         raise RuntimeError('Microsoft Edge WebView2 Runtime is required.')
-    from ffmpeg_distribution import selected_bundle, verify_media
+    from ffmpeg_distribution import selected_bundle, verify_media, stage_runtime
     ffmpeg_input, ffmpeg_source, _ = selected_bundle('windows-x64')
     verify_media(ffmpeg_input, 'windows-x64')
     import PyInstaller.__main__
@@ -54,13 +54,16 @@ def build():
     output = PROJECT / 'dist' / datetime.now().strftime('windows-%Y%m%d-%H%M%S-%f')
     staging = output / 'build-input'
     staging.mkdir(parents=True)
-    ffmpeg = staging / 'ffmpeg.exe'
-    shutil.copy2(ffmpeg_input, ffmpeg)
+    ffmpeg_runtime = staging / 'ffmpeg-runtime'
+    ffmpeg_arguments = stage_runtime(ffmpeg_input, ffmpeg_runtime, ';')
+    ffmpeg = ffmpeg_runtime / 'ffmpeg.exe'
     subprocess.run([str(ffmpeg), '-version'], check=True, capture_output=True, timeout=10,
                    creationflags=subprocess.CREATE_NO_WINDOW)
     from app_version import VERSION, DISPLAY_NAME, version_tuple
     from build_gallery_tool import build_tool
     gallery, gallery_source = build_tool(output)
+    from native_materials import stage_materials, verify_candidate
+    native_source = stage_materials(staging / 'native-materials', 'windows-x64')
     version = staging / 'version.txt'
     numeric = repr((*version_tuple(VERSION), 0))
     version.write_text("VSVersionInfo(ffi=FixedFileInfo(filevers=" + numeric + ", prodvers=" + numeric +
@@ -74,22 +77,26 @@ def build():
         '--icon', str(PROJECT / 'assets/branding/app-icon.ico'),
         '--distpath', str(output), '--workpath', str(output / 'work'), '--specpath', str(output),
         '--add-data', str(PROJECT / 'assets') + ';assets', '--add-data', str(PROJECT / 'ui') + ';ui',
-        '--add-binary', str(ffmpeg) + ';bin',
+        *ffmpeg_arguments,
         '--add-binary', str(gallery) + ';bin', '--version-file', str(version),
         '--add-data', str(gallery_source) + ';third-party/gallery-dl',
         '--add-data', str(ffmpeg_source) + ';third-party/ffmpeg/source',
         '--add-data', str(ffmpeg_input.parent / 'manifest.json') + ';third-party/ffmpeg',
+        '--add-data', str(native_source) + ';third-party/native',
         '--collect-all', 'yt_dlp', '--collect-all', 'yt_dlp_ejs', '--collect-all', 'curl_cffi',
         '--collect-all', 'certifi', '--collect-all', 'webview', '--collect-all', 'pythonnet',
         '--collect-all', 'clr_loader', '--hidden-import', 'webview.platforms.winforms',
         '--hidden-import', 'webview.platforms.edgechromium', '--collect-all', 'PIL',
         '--copy-metadata', 'yt-dlp', '--exclude-module', 'gallery_dl', '--exclude-module', 'imageio_ffmpeg',
+        '--exclude-module', 'PyInstaller', '--exclude-module', 'yt_dlp.__pyinstaller',
         '--exclude-module', 'tkinter', '--exclude-module', 'PyQt5', '--exclude-module', 'PyQt6',
         '--exclude-module', 'PySide2', '--exclude-module', 'PySide6',
     ])
     bundle = output / DISPLAY_NAME
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         shutil.copy2(PROJECT / name, bundle / name)
+    verify_candidate(bundle, native_source, output / 'native-final.json')
+    verify_media(bundle / '_internal/bin/ffmpeg.exe', 'windows-x64')
     from update_installer import write_marker
     from app_uninstall import write_inventory
     write_marker(bundle, 'windows-x64')

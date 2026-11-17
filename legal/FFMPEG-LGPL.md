@@ -3,13 +3,23 @@
 The owner delegated the choice to reduce distribution risk. Future macOS ARM64
 and Windows x64 packages require a separately built **LGPL** FFmpeg CLI with
 matching source and build materials. This reduces the GPL-component compliance
-burden for the proprietary product; it is not a legal clearance, a codec patent
+burden for the distribution; the original project code is now GPL-3.0-only.
+The LGPL requirement remains project policy; GPL adoption does not waive source/
+notice duties or make the old binaries accepted. This is not a legal clearance, a codec patent
 license, or permission to download third-party media.
 
 **Migration is incomplete. No replacement LGPL executable has been built or
 accepted on either OS in this audit.** Installed apps and old release assets
 have not been replaced or withdrawn. Both inspected macOS binaries remain
 GPL-2.0-or-later. No current Windows binary was available for reinspection.
+
+Implementation follow-up (2026-11-01): both existing app copies were probed
+again with `-version`, `-buildconf`, `-L`, `-encoders`, `-decoders`, `file` and
+`otool -L/-l`. Hashes remain those in AUDIT.md; both are ARM64/GPL 7.1 with
+LC_BUILD_VERSION minos 12.0, SDK 12.1. This is historical artifact evidence,
+not validation of a replacement. Shell source download failed DNS resolution
+(`curl` exit 6); there was no reviewed local source bundle. No new FFmpeg build,
+binary replacement or accepted codec result is claimed for either OS.
 
 ## Evidence bundle and packaging gate
 
@@ -45,6 +55,15 @@ mapping of every other file's relative POSIX path to its SHA-256, and a
 `build_log`, `library_inventory`. All material paths start with `source/`.
 Every file must be hashed; escaping paths, symlinks and unlisted files stop packaging.
 
+The gate now also rejects empty primary materials, placeholder/unreadable source
+archives, unsafe archive member names, missing FFmpeg source/build/license tree,
+and a wrong native binary format/CPU before executing probes. It reads archives
+without extraction. These checks **cannot prove** source authenticity or exact
+binary correspondence: signatures, actual build records, all patches/library
+versions and manual review remain required. Links/devices in tar source inputs
+require review rather than automatic acceptance. Probe evidence now includes
+`-buildconf`, encoders and decoders; configuration must agree with `-version`.
+
 `libraries.json` lists **all** linked libraries, with `name` and `license`.
 Non-system libraries also need `source` and `license_file` paths listed in the
 manifest. Use configure names such as `libmp3lame`. Identify OS SDK/runtime
@@ -57,6 +76,12 @@ Configure explicitly with `--disable-gpl --disable-nonfree --disable-version3
 or unreviewed components. Disabling autodetection prevents accidental linkage
 to libraries from the builder's machine; explicitly account for required
 allowed libraries and system facilities.
+
+This is the project's conservative **LGPL 2.x** build policy, not a claim that
+LGPLv3 is GPL or intrinsically noncompliant. Non-system library declarations are
+checked against a small allowed SPDX set; GPL, unknown or unreviewed license
+expressions stop the gate even if the executable prints an LGPL banner. An
+allowed identifier still does not prove source correspondence or compliance.
 
 MP3 export needs an appropriate encoder, such as an audited LGPL libmp3lame
 with matching source/build instructions. Check AAC, stream-copy/remux, decoders,
@@ -82,6 +107,15 @@ Builders include the supplied `source/` and `manifest.json` under
 signing can change packaged bytes. Record final artifact hashes separately.
 Hashes and `-L` cannot prove source correspondence, hidden linked code or all
 redistribution rights. A reviewer must establish those facts from the real build.
+
+Builders now stage **all manifested non-source runtime files**, preserving their
+subdirectories under `bin`, instead of copying only ffmpeg and dropping supplied
+DLLs/dylibs/resources. Input hashes are rechecked during staging. Native source/
+notice coverage is independently required via `NUVEL_NATIVE_MATERIALS` (see
+RELEASING.md). Real codec checks run again from the final candidate location,
+after Mac signing, before archive/install acceptance. A native loader/media
+failure still stops the build. No compliant shared-library bundle has yet
+exercised this complete path on either OS.
 
 ## Codec migration and acceptance
 

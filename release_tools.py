@@ -16,6 +16,8 @@ from update_installer import marker_path
 
 
 def collect(project, platform_key, destination):
+    from build_gallery_tool import verify_licenses
+    verify_licenses()  # old archives must not bypass the unresolved CLI hold
     import zipfile
     project, destination = Path(project), Path(destination)
     matches = sorted((project / 'dist').rglob(ASSETS[platform_key]), key=lambda path: path.stat().st_mtime)
@@ -49,6 +51,8 @@ def manifest(folder):
 
 
 def publish(folder, tag):
+    from build_gallery_tool import verify_licenses
+    verify_licenses()  # stop before any gh command or local release mutation
     version_tuple(tag)
     if tag != 'v' + VERSION:
         raise RuntimeError('The tag must match app_version.VERSION.')

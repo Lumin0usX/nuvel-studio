@@ -61,7 +61,10 @@ class WindowsBuildWorkflowTests(unittest.TestCase):
                                             'PyInstaller': pyinstaller, 'PyInstaller.__main__': pyinstaller.__main__}), \
                     patch('ffmpeg_distribution.selected_bundle', return_value=(ffmpeg, gallery_source, {})), \
                     patch('ffmpeg_distribution.verify_media') as media_check, \
+                    patch('ffmpeg_distribution.stage_runtime', return_value=['--add-binary', str(ffmpeg) + ';bin']) as ffmpeg_stage, \
                     patch('build_gallery_tool.build_tool', return_value=(gallery, gallery_source)), \
+                    patch('native_materials.stage_materials', return_value=gallery_source) as native_stage, \
+                    patch('native_materials.verify_candidate') as native_verify, \
                     patch.object(build_windows.subprocess, 'CREATE_NO_WINDOW', 0, create=True), \
                     patch.object(build_windows.subprocess, 'run'), \
                     patch.object(windows_distribution, 'verify_app') as verify, \
@@ -69,9 +72,18 @@ class WindowsBuildWorkflowTests(unittest.TestCase):
                     patch.dict(build_windows.os.environ, {'CI': ''}), redirect_stdout(io.StringIO()):
                 build_windows.build()
             args = recorded['args']
-            media_check.assert_called_once_with(ffmpeg, 'windows-x64')
+            self.assertEqual(media_check.call_count, 2)
+            self.assertEqual(media_check.call_args_list[0].args, (ffmpeg, 'windows-x64'))
+            self.assertEqual(media_check.call_args_list[1].args[0].parts[-3:], ('_internal', 'bin', 'ffmpeg.exe'))
+            self.assertEqual(ffmpeg_stage.call_args.args[2], ';')
+            self.assertEqual(native_stage.call_args.args[1], 'windows-x64')
+            self.assertEqual(native_verify.call_count, 1)
+            self.assertIn(str(gallery_source) + ';third-party/native', args)
             self.assertEqual(args[args.index('--name') + 1], DISPLAY_NAME)
             self.assertIn('--windowed', args)
+            excluded = [args[index + 1] for index, arg in enumerate(args) if arg == '--exclude-module']
+            self.assertIn('PyInstaller', excluded)
+            self.assertIn('yt_dlp.__pyinstaller', excluded)
             self.assertIn(str(gallery_source) + ';third-party/ffmpeg/source', args)
             self.assertEqual(Path(args[args.index('--icon') + 1]).suffix, '.ico')
             self.assertIn("StringStruct('ProductName', 'NÜVEL Studio')", recorded['version'])

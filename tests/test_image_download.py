@@ -3,6 +3,7 @@
 
 import base64
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -24,6 +25,51 @@ class Response(io.BytesIO):
 
 
 class DirectImageTests(unittest.TestCase):
+    def test_gallery_cli_uses_memory_cache_without_reading_netrc_or_writing_cache_files(self):
+        # Exercise the real CLI parser/cache backend without touching a site or
+        # any user's cookie/profile/config/cache files.
+        script = ('import sys\nfrom gallery_dl import option,config,cache\n'
+                  'config.clear()\nargs=option.build_parser().parse_args(sys.argv[1:])\n'
+                  'for item in args.options: config.set(*item)\n'
+                  'assert config.get(("extractor",), "netrc") is False\n'
+                  'assert cache.path() == ":memory:"\n'
+                  'db=cache.database()\nassert db is not None\n'
+                  'assert db.execute("PRAGMA database_list").fetchone()[2] == ""\n'
+                  'db.close()\n')
+        with tempfile.TemporaryDirectory() as folder:
+            env = dict(os.environ, XDG_CACHE_HOME=folder, APPDATA=folder)
+            args = images.gallery_args([], 'https://example.invalid/post', folder, 'none', '')
+            subprocess.run([sys.executable, '-c', script, *args], env=env, check=True, capture_output=True)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_explicit_browser_cookies_do_not_authorize_unrelated_redirect_hosts(self):
+        from http.cookiejar import CookieJar, Cookie
+        from urllib.request import Request
+        jar = CookieJar()
+        for host in ('media.example.invalid', 'unrelated.invalid'):
+            jar.set_cookie(Cookie(0, 'session', 'synthetic-private-value', None, False,
+                                  host, False, False, '/', True, True, None, True, None, None, {}))
+        jar.set_cookie(Cookie(0, 'ambiguous', 'synthetic-private-value', None, False,
+                              '', True, False, '/', True, True, None, True, None, None, {}))
+        with tempfile.TemporaryDirectory() as folder, \
+                patch('yt_dlp.cookies.extract_cookies_from_browser', return_value=jar), \
+                patch('urllib.request.build_opener') as opener:
+            opener.return_value.open.side_effect = [Response(), Response()]
+            images.download_direct('https://media.example.invalid/photo.png', folder, threading.Event(), Mock(), 'firefox')
+            scoped = opener.call_args.args[0].cookiejar
+            images.download_direct('https://media.example.invalid./photo.png', folder, threading.Event(), Mock(), 'firefox')
+            dotted = opener.call_args.args[0].cookiejar
+        same = Request('https://media.example.invalid/photo.png'); scoped.add_cookie_header(same)
+        unrelated = Request('https://unrelated.invalid/pixel'); scoped.add_cookie_header(unrelated)
+        child = Request('https://child.media.example.invalid/pixel'); scoped.add_cookie_header(child)
+        self.assertIsNotNone(same.get_header('Cookie'))
+        self.assertIsNone(unrelated.get_header('Cookie'))
+        self.assertIsNone(child.get_header('Cookie'))
+        redirected = Request('https://unrelated.invalid/pixel'); dotted.add_cookie_header(redirected)
+        self.assertIsNone(redirected.get_header('Cookie'))
+        self.assertTrue(all(cookie.domain for cookie in dotted))
+        self.assertEqual(len(list(jar)), 3)  # Original supplied jar is not rewritten.
+
     def test_extensionless_image_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / 'photo.png').write_bytes(b'keep this')

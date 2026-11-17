@@ -3,6 +3,8 @@
 
 """Image transfers and an isolated gallery-dl CLI adapter (never imported here)."""
 from collections import deque
+from functools import partial
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 import importlib.util
 import os
 from pathlib import Path
@@ -20,6 +22,8 @@ from urllib.request import Request, urlopen
 from image_quality import resize_image
 from download_engine import IMAGE_MODULES, PLATFORM_DOMAINS
 from output_names import validate_output_name, save_named_file
+from diagnostics import SafeLogger, safe_diagnostic
+from secure_http import verified_context
 
 EXTENSIONS = ('jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic', 'heif', 'bmp', 'tif', 'tiff', 'jxl', 'ico')
 MAX_IMAGE_BYTES = 256 * 1024 * 1024
@@ -128,11 +132,19 @@ def download_direct(url, folder, cancel, update, cookies='none', cookie_path='',
             jar.load(ignore_discard=True, ignore_expires=True)
             jar.filename = None
         else:
-            jar = extract_cookies_from_browser(cookies)
-        from urllib.request import build_opener, HTTPCookieProcessor
-        open_request = build_opener(HTTPCookieProcessor(jar)).open
+            jar = extract_cookies_from_browser(cookies, logger=SafeLogger())
+        # A redirect must not cause an unrelated site's cookies from the same
+        # browser/profile file to be sent. Keep only this source's cookie scope.
+        host = (urlsplit(url).hostname or '').encode('idna').decode('ascii').lower()
+        scoped = CookieJar(policy=DefaultCookiePolicy(strict_ns_domain=DefaultCookiePolicy.DomainStrictNonDomain))
+        for cookie in jar:
+            domain = cookie.domain.lstrip('.').lower()
+            if domain and (host == domain or (cookie.domain_specified and host.endswith('.' + domain))):
+                scoped.set_cookie(cookie)
+        from urllib.request import build_opener, HTTPCookieProcessor, HTTPSHandler
+        open_request = build_opener(HTTPCookieProcessor(scoped), HTTPSHandler(context=verified_context())).open
     else:
-        open_request = urlopen
+        open_request = partial(urlopen, context=verified_context())
     with open_request(request, timeout=20) as response:
         check_cancel(cancel)
         first = response.read(65536)
@@ -189,6 +201,7 @@ def download_direct(url, folder, cancel, update, cookies='none', cookie_path='',
 
 def gallery_args(command, url, folder, cookies, cookie_path):
     args = command + ['--config-ignore', '--no-input', '--no-colors', '--quiet',
+                      '-o', 'cache.file=:memory:', '-o', 'extractor.netrc=false',
                       '--http-timeout', '20', '--retries', '2', '--windows-filenames',
                       '-D', str(folder), '--filter', f'extension.lower() in {EXTENSIONS!r}',
                       '--Print', 'after:' + MARKER + '{_path}']
@@ -280,7 +293,7 @@ def _run_gallery(command, url, folder, job_folder, cancel, update, cookies, cook
                     update(title=f'ภาพจาก {urlsplit(url).hostname}', image_count=len(saved),
                            detail=f'บันทึกแล้ว {len(saved)} ภาพ · กำลังตรวจสอบภาพถัดไป')
             elif line:
-                errors.append(line[-1000:])
+                errors.append(safe_diagnostic(line)[-1000:])
         check_cancel(cancel)
         if process.returncode:
             raise RuntimeError(f'โหลดได้ {len(saved)} ภาพ แต่งานยังไม่สมบูรณ์\n' + '\n'.join(errors))

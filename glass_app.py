@@ -25,6 +25,7 @@ from ui_preferences import load_preferences, save_preferences
 from app_updates import AppUpdates
 from app_version import DISPLAY_NAME
 from output_names import validate_output_name, save_named_file
+from diagnostics import SafeLogger, safe_diagnostic
 
 
 class StudioAPI:
@@ -178,7 +179,7 @@ class StudioAPI:
             import yt_dlp
             opts = dict(quiet=True, no_warnings=True, noplaylist=True, skip_download=True,
                         socket_timeout=12, retries=0, extractor_retries=0, cachedir=False,
-                        playlist_items='1', allow_unplayable_formats=False, usenetrc=False)
+                        playlist_items='1', allow_unplayable_formats=False, usenetrc=False, logger=SafeLogger())
             if cookies not in ('none', 'file'):
                 opts['cookiesfrombrowser'] = (cookies,)
             with yt_dlp.YoutubeDL(opts) as ydl:
@@ -295,7 +296,7 @@ class StudioAPI:
                 opts = dict(outtmpl=os.path.join(work_folder, template),
                             noplaylist=True, progress_hooks=[progress], postprocessor_hooks=[postprocess],
                             windowsfilenames=sys.platform == 'win32', quiet=True, ffmpeg_location=ffmpeg_path(),
-                            allow_unplayable_formats=False, usenetrc=False, cachedir=False)
+                            allow_unplayable_formats=False, usenetrc=False, cachedir=False, logger=SafeLogger())
                 if output_name:
                     opts['post_hooks'] = [save_output]
                 opts.update(media_options(mode, quality))
@@ -346,7 +347,7 @@ class StudioAPI:
             if self._cancel.is_set():
                 self._update(phase='cancelled', detail='หยุดแล้ว · ภาพที่โหลดเสร็จยังอยู่ในโฟลเดอร์', speed='', eta='')
             else:
-                self._update(phase='error', detail='ดาวน์โหลดภาพไม่สำเร็จ', error=str(exc), speed='', eta='')
+                self._update(phase='error', detail='ดาวน์โหลดภาพไม่สำเร็จ', error=safe_diagnostic(exc), speed='', eta='')
 
 
 def _serve(api):

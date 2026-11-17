@@ -17,10 +17,16 @@ class FFmpegAuditTests(unittest.TestCase):
             version = 'ffmpeg version fixture\nconfiguration: --enable-gpl --enable-version3 --enable-libx264\n'
             license_text = 'GNU General Public License version 3 or later'
             results = [subprocess.CompletedProcess([], 0, version, ''),
-                       subprocess.CompletedProcess([], 0, license_text, '')]
+                       subprocess.CompletedProcess([], 0, license_text, ''),
+                       subprocess.CompletedProcess([], 0, version, ''),
+                       subprocess.CompletedProcess([], 0, 'Encoders:', ''),
+                       subprocess.CompletedProcess([], 0, 'Decoders:', '')]
             with patch('dependency_audit.subprocess.run', side_effect=results) as run:
                 report = ffmpeg_evidence(binary)
             self.assertEqual(run.call_args_list[1].args[0], [str(binary), '-L'])
+            self.assertEqual(run.call_args_list[2].args[0], [str(binary), '-buildconf'])
+            self.assertEqual(run.call_args_list[3].args[0], [str(binary), '-encoders'])
+            self.assertEqual(run.call_args_list[4].args[0], [str(binary), '-decoders'])
             self.assertTrue(report['gpl_enabled'])
             self.assertTrue(report['version3_enabled'])
             self.assertFalse(report['nonfree_enabled'])

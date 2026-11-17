@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from platform_runtime import resource_path, install_instructions, open_directory, scroll_units, ffmpeg_path
 from media_quality import media_options, add_video_postprocessor
 from app_version import DISPLAY_NAME
+from diagnostics import SafeLogger, safe_diagnostic
 
 
 BG = "#101113"
@@ -57,7 +58,7 @@ def platform_support():
 
 
 def download_error(exc):
-    detail = str(exc)
+    detail = safe_diagnostic(exc)
     lower = detail.lower()
     if "unsupported url" in lower:
         hint = "ยังไม่รองรับลิงก์นี้ ลองใช้ลิงก์คลิปโดยตรงหรืออัปเดตผ่าน install.bat"
@@ -390,6 +391,7 @@ class NuvelStudio:
                 "allow_unplayable_formats": False,
                 "usenetrc": False,
                 "cachedir": False,
+                "logger": SafeLogger(),
                 "ffmpeg_location": ffmpeg_path(),
             }
             if cookie_source == "ไฟล์ cookies.txt":

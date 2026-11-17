@@ -39,7 +39,12 @@ class BrandedPackageTests(unittest.TestCase):
             self.assertEqual(candidate.name, DISPLAY_NAME + '.app')
             installer.check_bundle(candidate, 'macos-arm64', VERSION)
             self.assertTrue(installer.executable_in(candidate, 'macos-arm64').is_file())
-            release_tools.collect(project, 'macos-arm64', project / 'release')
+            # This is a synthetic Unicode archive, not a licensed app. Exercise
+            # collection after its separate license preflight; denial is covered
+            # by test_release_compliance, with no output/remote side effects.
+            with patch('build_gallery_tool.verify_licenses') as license_check:
+                release_tools.collect(project, 'macos-arm64', project / 'release')
+            license_check.assert_called_once_with()
             self.assertEqual((project / 'release' / archive.name).read_bytes(), archive.read_bytes())
 
     def test_canonically_equivalent_archive_members_are_rejected(self):

@@ -15,7 +15,7 @@ from datetime import datetime
 def main():
     from check_macos import main as preflight
     preflight()
-    from ffmpeg_distribution import selected_bundle, verify_media
+    from ffmpeg_distribution import selected_bundle, verify_media, stage_runtime
     ffmpeg, ffmpeg_source, _ = selected_bundle('macos-arm64')
     verify_media(ffmpeg, 'macos-arm64')
     import PyInstaller.__main__
@@ -24,12 +24,12 @@ def main():
     output = project / 'dist' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     staging = output / 'build-input'
     staging.mkdir(parents=True)
-    bundled_ffmpeg = staging / 'ffmpeg'
-    shutil.copy2(ffmpeg, bundled_ffmpeg)
-    bundled_ffmpeg.chmod(0o755)
+    ffmpeg_arguments = stage_runtime(ffmpeg, staging / 'ffmpeg-runtime', ':')
     from app_version import VERSION, DISPLAY_NAME
     from build_gallery_tool import build_tool
     gallery, gallery_source = build_tool(output)
+    from native_materials import stage_materials, verify_candidate, inventory
+    native_source = stage_materials(staging / 'native-materials', 'macos-arm64')
     PyInstaller.__main__.run([
         str(project / 'nuvel_studio.py'), '--name', DISPLAY_NAME,
         '--windowed', '--onedir', '--target-arch', 'arm64',
@@ -39,16 +39,19 @@ def main():
         '--specpath', str(output),
         '--add-data', str(project / 'assets') + ':assets',
         '--add-data', str(project / 'ui') + ':ui',
-        '--add-binary', str(bundled_ffmpeg) + ':bin',
+        *ffmpeg_arguments,
         '--add-binary', str(gallery) + ':bin',
         '--add-data', str(gallery_source) + ':third-party/gallery-dl',
         '--add-data', str(ffmpeg_source) + ':third-party/ffmpeg/source',
         '--add-data', str(ffmpeg.parent / 'manifest.json') + ':third-party/ffmpeg',
+        '--add-data', str(native_source) + ':third-party/native',
         '--collect-all', 'yt_dlp', '--collect-all', 'yt_dlp_ejs',
         '--collect-all', 'curl_cffi', '--collect-all', 'certifi',
         '--collect-all', 'webview', '--hidden-import', 'webview.platforms.cocoa',
         '--exclude-module', 'gallery_dl',  # gallery-dl is a separate external CLI
         '--exclude-module', 'imageio_ffmpeg',  # do not collect its GPL binary
+        '--exclude-module', 'PyInstaller',  # build utilities are not bootloader runtime files
+        '--exclude-module', 'yt_dlp.__pyinstaller',
         '--collect-all', 'PIL',
         '--copy-metadata', 'yt-dlp',
     ])
@@ -73,6 +76,7 @@ def main():
     write_marker(app, 'macos-arm64')
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         shutil.copy2(project / name, app / 'Contents/Resources' / name)
+    verify_candidate(app, native_source, output / 'native-pre-sign.json')
     from macos_distribution import sign_bundle
     sign_bundle(app)
     # The inventory includes the code-signature resources and is itself a
@@ -80,6 +84,11 @@ def main():
     from app_uninstall import write_inventory
     write_inventory(app, 'macos-arm64')
     sign_bundle(app)
+    # Signing changes Mach-O hashes. Keep the final inventory outside the sealed
+    # bundle: embedding its own executable hash would create a circular seal.
+    import json
+    (output / 'native-final.json').write_text(json.dumps(inventory(app), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    verify_media(app / 'Contents/Frameworks/bin/ffmpeg', 'macos-arm64')
     if os.environ.get('CI'):
         from macos_distribution import verify_app, archive_bundle
         verify_app(app)

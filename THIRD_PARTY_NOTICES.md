@@ -56,6 +56,14 @@ FFmpeg/library source and build materials have not been supplied by this tree.
 Gallery-dl's copied Python source does not by itself establish completeness for
 its whole frozen executable, dependencies and bootloader. See `legal/AUDIT.md`.
 
+The old GUI also contains PyInstaller build-utility modules, whose file-specific
+license/exception scope needs separate review. Both GUI builders now exclude `PyInstaller` and
+`yt_dlp.__pyinstaller`; no new binary has verified the exclusion yet. Preserve
+the exception/notices for covered loader files and runtime hooks. The existing
+Mac app also redistributes WebView2/.NET DLLs and native Python/Pillow/curl/SSL
+libraries whose exact notices and license/source obligations require review;
+their wrapper licenses do not license every embedded component.
+
 New builders require an explicit source-bearing LGPL FFmpeg bundle through
 `NUVEL_FFMPEG_BUNDLE`, exclude imageio-ffmpeg from the GUI package, and include
 the supplied source/build materials under `third-party/ffmpeg`. This migration

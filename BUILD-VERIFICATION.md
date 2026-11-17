@@ -1,5 +1,64 @@
 # NÜVEL Studio build verification
 
+License update (2026-11-01): covered original project code is **GPL-3.0-only**,
+Copyright © 2026 Lumin0usX. The owner decision supersedes historical
+“LICENSE remains Proprietary” statements below; it changes no recorded build
+result or release gate. Public source requires provenance/history review;
+Windows/macOS public binaries remain BLOCKED. See `COPYRIGHT`,
+`BRAND-NOTICE.md` and the current section in `legal/AUDIT.md`.
+
+## Public open-source audit follow-up — 2026-10-31 to 2026-11-01
+
+Baseline `edc6736`, clean tree at start; no commit/push/tag/visibility/release action
+in this follow-up. LICENSE remains Proprietary. Current canonical findings and
+independent source/binary BLOCKED decisions are in `legal/AUDIT.md`.
+
+Fixed new ditto ZIP UTF-8 header flags without recompressing signed contents,
+rejected pre-existing extraction destinations, and validated local/central ZIP
+names before native extraction. Mac packaging tests: **20 passed**. Updater
+suite: **29 passed, 1 platform skip**. The existing old Mac app was archived,
+extracted through the updater and passed deep/strict signature verification;
+its original executable hash stayed unchanged. This is archive/signature QA,
+not native startup or a new LGPL build. The ignored QA ZIP is
+`dist/public-audit-20261031/existing-bundle-roundtrip.zip`, 144,656,759 bytes,
+SHA-256 `a2a0c216c692b275e18a8f71b5678850af2b1c9db5ecf263943f253526dace8d`.
+The original local Oct-29 archive was read/CRC-checked and retained unchanged.
+
+Added redacted engine diagnostics and scoped direct-image cookies. Gallery
+adapters now use SQLite memory-only cache and explicit netrc=false; a real CLI
+parser/SQLite test passes without touching user accounts/config. Source tests
+also cover anonymous public updates while preserving private access checks.
+Both GUI builders exclude PyInstaller build utilities, found unexpectedly in
+old GUI PYZ, and keep all native/LGPL gates. LGPL input review now also rejects
+unreviewed/GPL non-system library license declarations.
+
+Final full suite: **264 results: 249 passed, 12 skipped, 3 errors, 0 assertion
+failures**. The source full suite still cannot execute the legacy Tk module or two loopback
+HTTP integration tests here: missing `_tkinter` and EPERM on raw 127.0.0.1/::1
+binds. No tests were skipped/disabled to hide these. Detailed commands/limitations are
+recorded in the canonical audit. All seven JS suites
+pass; no UI redesign or font/branding changes were made.
+
+Owned urllib HTTPS paths now use the bundled certifi CA store (or explicit
+user trust overrides), retaining certificate/hostname verification; 2 real
+context policy tests pass. No live TLS/clean-machine result is claimed.
+
+Existing app native launch failed with LaunchServices -10827. An independent
+signed minimal C app ran directly (exit 0) but also failed LaunchServices -10827,
+even though both executable files exist and have executable permission. This
+isolates a broader launch-context symptom, not its cause. Existing FFmpeg VT
+probe still fails -12908; existing gallery onefile CLI fails semaphore/semctl
+initialization. A new build stops at missing reviewed LGPL bundle. No app was
+replaced and no startup receipt was fabricated or substituted with the probe.
+
+Static artifact inventory records 150 native files, 27 notice-named files,
+mutagen/PyInstaller in GUI PYZ, two GPL FFmpeg copies, and Microsoft WebView DLLs
+even in the old Mac package. Its ad-hoc signature is valid. Build-environment
+inventory has 34 distributions; it is not a complete release SBOM. A complete
+online vulnerability scan could not run (pip-audit unavailable, shell DNS fails).
+Edited CI is unexecuted: strict advisory checks and native source tests are
+configured; candidate workflow has no tag trigger, uploads or publisher.
+
 ## Distribution audit and LGPL migration — 2026-10-31
 
 Started from `ea27c53`. Scope/results and primary legal sources are in
@@ -167,8 +226,8 @@ this packaging boundary. No new release or tag has been published.
 
 ## Full identity verification on this Windows host
 
-The project directory is now `C:\Users\karn2\Desktop\NÜVEL Studio`. New local
-Windows builds install under `nuvel-windows`, keeping the previous generated
+The project directory was moved to a local folder named `NÜVEL Studio` on that
+Windows host. New local builds install under `nuvel-windows`, keeping the previous generated
 installation separate. The local Git origin points to the new repository name;
 the online rename remains blocked by this session's denied GitHub connection.
 Non-secret preferences were copied into the new namespace without overwriting an

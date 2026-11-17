@@ -122,7 +122,8 @@ def platform_support():
 
 
 def download_error(exc):
-    detail = str(exc)
+    from diagnostics import safe_diagnostic
+    detail = safe_diagnostic(exc)
     lower = detail.lower()
     if 'requested format is not available' in lower:
         hint = 'ต้นทางไม่มีไฟล์ตามเพดานความละเอียดที่เลือก ลองเพิ่มความละเอียดหรือเลือกสูงสุดจากต้นทาง'

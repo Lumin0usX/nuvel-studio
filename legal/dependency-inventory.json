@@ -1,0 +1,666 @@
+{
+  "schema": 1,
+  "date": "2026-10-31",
+  "baseline": "edc6736",
+  "scope": "34 installed local build-environment distributions plus observations of existing local macOS 2.0.0 app. Not a Windows inventory or complete release SBOM.",
+  "dependencies": [
+    {
+      "name": "altgraph",
+      "environment_version": "0.17.5",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "bottle",
+      "environment_version": "0.13.4",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "0.13.4 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified",
+      "version_evidence_module": "bottle"
+    },
+    {
+      "name": "brotli",
+      "environment_version": "1.2.0",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "certifi",
+      "environment_version": "2026.10.18",
+      "declared_license": "MPL-2.0",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "2026.10.19",
+      "attribution": "Preserve MPL-2.0 notices; make covered source/modifications available as required.",
+      "source_obligations": "Preserve MPL-2.0 notices; make covered source/modifications available as required.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "cffi",
+      "environment_version": "2.1.1",
+      "declared_license": "MIT-0",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "2.1.1 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified",
+      "version_evidence_module": "cffi"
+    },
+    {
+      "name": "charset-normalizer",
+      "environment_version": "3.5.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "3.5.2 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified",
+      "version_evidence_module": "charset_normalizer.version"
+    },
+    {
+      "name": "curl_cffi",
+      "environment_version": "0.16.3",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "0.16.3",
+      "attribution": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "source_obligations": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping"
+    },
+    {
+      "name": "gallery_dl",
+      "environment_version": "1.32.17",
+      "declared_license": "GPL-2.0-only",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "1.32.19 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "source_obligations": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping",
+      "version_evidence_module": "gallery_dl.version"
+    },
+    {
+      "name": "idna",
+      "environment_version": "3.20",
+      "declared_license": "BSD-3-Clause",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "3.20 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified",
+      "version_evidence_module": "idna.package_data"
+    },
+    {
+      "name": "imageio-ffmpeg",
+      "environment_version": "0.6.0",
+      "declared_license": "BSD-2-Clause",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "GPL FFmpeg data also present in old app; excluded from future GUI builds"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "macholib",
+      "environment_version": "1.16.4",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "mutagen",
+      "environment_version": "1.48.1",
+      "declared_license": "GPL-2.0-or-later",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "1.48.1 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "source_obligations": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping",
+      "version_evidence_module": "mutagen"
+    },
+    {
+      "name": "packaging",
+      "environment_version": "26.3",
+      "declared_license": "Apache-2.0 OR BSD-2-Clause",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pillow",
+      "environment_version": "13.0.0",
+      "declared_license": "MIT-CMU",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "13.0.0",
+      "attribution": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "source_obligations": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping"
+    },
+    {
+      "name": "pip",
+      "environment_version": "26.2.1",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "Not observed by mapped PYZ/module metadata check; not proof of absence"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "proxy_tools",
+      "environment_version": "0.1.0",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pycparser",
+      "environment_version": "3.11",
+      "declared_license": "BSD-3-Clause",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pycryptodomex",
+      "environment_version": "3.24.1",
+      "declared_license": "BSD, Public Domain",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "source_obligations": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping"
+    },
+    {
+      "name": "pyinstaller",
+      "environment_version": "6.22.3",
+      "declared_license": "GPL-2.0-or-later with bootloader exception; review per-file scope; Apache-2.0 runtime hooks",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "build-utility modules unexpectedly present in old GUI; excluded from future GUI builds"
+      ],
+      "artifact_version": "6.22.3 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "source_obligations": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping",
+      "version_evidence_module": "PyInstaller"
+    },
+    {
+      "name": "pyinstaller-hooks-contrib",
+      "environment_version": "2026.8",
+      "declared_license": "GPL-2.0-or-later build hooks; Apache-2.0 runtime hooks",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "runtime-hook provenance requires review"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "source_obligations": "Review exact GPL scope/version and provide matching corresponding source/build materials and notices; review the loader exception and file-specific terms; do not assume blanket exemption.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping"
+    },
+    {
+      "name": "pyobjc-core",
+      "environment_version": "12.2.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pyobjc-framework-Cocoa",
+      "environment_version": "12.2.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pyobjc-framework-Quartz",
+      "environment_version": "12.2.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "Not observed by mapped PYZ/module metadata check; not proof of absence"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pyobjc-framework-Security",
+      "environment_version": "12.2.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "Not observed by mapped PYZ/module metadata check; not proof of absence"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pyobjc-framework-UniformTypeIdentifiers",
+      "environment_version": "12.2.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pyobjc-framework-WebKit",
+      "environment_version": "12.2.2",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "pywebview",
+      "environment_version": "6.2.1",
+      "declared_license": "BSD-3-Clause (wrapper; not every native DLL)",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "6.2.1",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping"
+    },
+    {
+      "name": "requests",
+      "environment_version": "2.34.2",
+      "declared_license": "Apache-2.0",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "2.34.2 (declared PYZ constant; not provenance attestation)",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified",
+      "version_evidence_module": "requests.__version__"
+    },
+    {
+      "name": "setuptools",
+      "environment_version": "79.0.1",
+      "declared_license": "MIT; vendored components have separate licenses",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "source_obligations": "Preserve wrapper notices and independently inventory native/vendored component licenses/source obligations.",
+      "compatibility": "BLOCKED for binary clearance pending complete native/source/notice mapping"
+    },
+    {
+      "name": "typing_extensions",
+      "environment_version": "4.16.0",
+      "declared_license": "PSF-2.0",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "urllib3",
+      "environment_version": "2.8.0",
+      "declared_license": "MIT",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ",
+        "gallery CLI PYZ"
+      ],
+      "artifact_version": "UNVERIFIED: no matching copied metadata",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "websockets",
+      "environment_version": "17.2",
+      "declared_license": "BSD-3-Clause",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "17.2",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "yt-dlp",
+      "environment_version": "2026.8.19",
+      "declared_license": "Unlicense",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "2026.10.26",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    },
+    {
+      "name": "yt-dlp-ejs",
+      "environment_version": "0.8.0",
+      "declared_license": "Unlicense AND MIT AND ISC",
+      "integration": "Python import or build tooling; see observed locations",
+      "redistributed_observation": [
+        "GUI PYZ"
+      ],
+      "artifact_version": "0.8.0",
+      "attribution": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "source_obligations": "Preserve the exact upstream copyright/license notices; inspect optional/native/transitive components separately.",
+      "compatibility": "Declared license identified; complete artifact obligations not certified"
+    }
+  ],
+  "ffmpeg_external_libraries": [
+    {
+      "name": "libvmaf",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libopenjpeg",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libopus",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libmp3lame",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libx264",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libx265",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libvpx",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libwebp",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libass",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libfreetype",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libtheora",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libvorbis",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libsnappy",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libaom",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libvidstab",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libzimg",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libsvtav1",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libharfbuzz",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    },
+    {
+      "name": "libkvazaar",
+      "version": "UNVERIFIED",
+      "license": "UNVERIFIED for exact linked build",
+      "integration": "Enabled by inspected GPL FFmpeg configuration; static/dynamic closure must be verified",
+      "redistributed": true,
+      "attribution": "Exact component notices required before distribution",
+      "source_obligations": "BLOCKED: exact corresponding source/build material not supplied",
+      "compatibility": "BLOCKED pending exact build/license review"
+    }
+  ],
+  "audit_period": "2026-10-31–2026-11-01",
+  "completed_date": "2026-11-01"
+}

@@ -29,7 +29,9 @@ def digest(path):
 def ffmpeg_evidence(executable):
     executable = Path(executable)
     outputs = {}
-    for name, argument in [('version', '-version'), ('license', '-L')]:
+    for name, argument in [('version', '-version'), ('license', '-L'),
+                           ('buildconf', '-buildconf'), ('encoders', '-encoders'),
+                           ('decoders', '-decoders')]:
         result = subprocess.run([str(executable), argument], capture_output=True, text=True,
                                 encoding='utf-8', errors='replace', check=True, timeout=20,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

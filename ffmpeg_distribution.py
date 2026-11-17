@@ -13,11 +13,63 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
+import tarfile
+import zipfile
 
 from dependency_audit import digest, ffmpeg_evidence
 from media_quality import lgpl_encoder_options
+from native_materials import binary_identity
+
+LGPL2_LIBRARY_LICENSES = {
+    'MIT', 'MIT-0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'Zlib', '0BSD',
+    'LGPL-2.0-only', 'LGPL-2.0-or-later', 'LGPL-2.1-only', 'LGPL-2.1-or-later',
+    'BSL-1.0', 'Unlicense',
+}
+
+
+def validate_source_archive(path, ffmpeg=False):
+    """Read source structure without extracting or trusting archive paths.
+
+    This rejects placeholders/corruption, not a substitute for signature and
+    source-to-binary provenance review. No third-party code is executed.
+    """
+    names = set()
+    total = 0
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as archive:
+                entries = [(item.filename, item.file_size, not item.is_dir()) for item in archive.infolist()]
+        else:
+            with tarfile.open(path, 'r:*') as archive:
+                entries = []
+                for item in archive:
+                    if item.issym() or item.islnk() or item.isdev():
+                        raise RuntimeError('Source archive contains links/devices; review before use.')
+                    entries.append((item.name, item.size, item.isfile()))
+                    if len(entries) > 100000:
+                        raise RuntimeError('Source archive has too many entries.')
+        for name, size, regular in entries:
+            if (Path(name).is_absolute() or '..' in Path(name).parts or '\\' in name or ':' in name):
+                raise RuntimeError('Source archive contains an unsafe member path.')
+            total += size
+            if total > 1024 * 1024 * 1024 or len(entries) > 100000:
+                raise RuntimeError('Source archive exceeds inspection limits.')
+            if regular and size:
+                names.add(name)
+    except (tarfile.TarError, zipfile.BadZipFile, OSError) as exc:
+        raise RuntimeError('Source material is not a readable source archive: ' + str(path)) from exc
+    if not names:
+        raise RuntimeError('Source archive is empty: ' + str(path))
+    if ffmpeg:
+        # Require these under the same single source root, not unrelated files
+        # scattered around an archive with a reassuring filename.
+        required = ('configure', 'libavcodec/version.h', 'ffbuild/version.sh', 'COPYING.LGPLv2.1')
+        roots = [name[:-len('configure')] for name in names if name.endswith('configure')]
+        if not any(all(root + name in names for name in required) for root in roots):
+            raise RuntimeError('FFmpeg archive lacks the expected source/build/license tree.')
 
 
 def _file(root, relative):
@@ -57,6 +109,9 @@ def validate_bundle(root, target):
         name = roles.get(role, '')
         if name not in files or not name.startswith('source/'):
             raise RuntimeError('FFmpeg bundle lacks source/build material: ' + role)
+        if not _file(root, name).stat().st_size:
+            raise RuntimeError('FFmpeg source/build material is empty: ' + role)
+    validate_source_archive(_file(root, roles['ffmpeg_source']), ffmpeg=True)
     libraries = json.loads(_file(root, roles['library_inventory']).read_text(encoding='utf-8'))
     if not isinstance(libraries, list) or not libraries:
         raise RuntimeError('FFmpeg linked-library inventory is missing.')
@@ -66,9 +121,18 @@ def validate_bundle(root, target):
         # System SDK/runtime components are not copied into this CLI bundle.
         if library.get('system') is True:
             continue
+        if library['license'] not in LGPL2_LIBRARY_LICENSES:
+            raise RuntimeError('Linked library license requires review for this LGPL2 bundle: ' + library['name'])
         for role in ('source', 'license_file'):
             if library.get(role) not in files or not library[role].startswith('source/'):
                 raise RuntimeError('Linked library is missing matching source/license: ' + library['name'])
+            if not _file(root, library[role]).stat().st_size:
+                raise RuntimeError('Linked library has empty source/license material: ' + library['name'])
+        validate_source_archive(_file(root, library['source']))
+    identity = binary_identity(_file(root, filename))
+    expected = dict(format='PE', architecture='x64') if target == 'windows-x64' else dict(format='Mach-O', architecture='arm64')
+    if identity != expected:
+        raise RuntimeError('FFmpeg binary format/architecture does not match ' + target)
     report = ffmpeg_evidence(_file(root, filename))
     config = shlex.split(report['configuration'])
     if (not config or report['gpl_enabled'] or report['nonfree_enabled'] or report['version3_enabled']
@@ -81,6 +145,9 @@ def validate_bundle(root, target):
     for flag in config:
         if flag.startswith('--enable-lib') and flag.removeprefix('--enable-') not in linked_names:
             raise RuntimeError('Enabled FFmpeg library is absent from the source inventory: ' + flag)
+    buildconf = ''.join(report['outputs'].get('buildconf', {}).values())
+    if not buildconf or any(flag not in buildconf for flag in config):
+        raise RuntimeError('FFmpeg -buildconf does not corroborate -version configuration.')
     license_text = ''.join(report['outputs']['license'].values())
     if not re.search(r'GNU Lesser General Public License', license_text, re.I):
         raise RuntimeError('FFmpeg does not identify its executable as LGPL.')
@@ -96,6 +163,31 @@ def selected_bundle(target):
                            'The imageio-ffmpeg GPL binary will not be redistributed. '
                            'See legal/FFMPEG-LGPL.md.')
     return validate_bundle(Path(directory).expanduser().resolve(), target)
+
+
+def stage_runtime(executable, destination, separator):
+    """Preserve reviewed shared libraries/resources, not just the main CLI.
+
+    Sources are delivered separately by both builders. Every other manifested
+    file keeps its runtime subdirectory under bin on the target platform.
+    """
+    root, destination = Path(executable).parent, Path(destination)
+    manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
+    arguments = []
+    for name, sha in manifest['files'].items():
+        if Path(name).parts[0] == 'source':
+            continue
+        source = _file(root, name)
+        if digest(source) != sha:
+            raise RuntimeError('FFmpeg input changed before staging: ' + name)
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        if name == manifest['binary']:
+            target.chmod(target.stat().st_mode | 0o111)
+        folder = (Path('bin') / Path(name).parent).as_posix()
+        arguments.extend(['--add-binary' if binary_identity(target) else '--add-data', str(target) + separator + folder])
+    return arguments
 
 
 def verify_media(executable, target):

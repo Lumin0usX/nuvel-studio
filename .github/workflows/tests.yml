@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Lumin0usX
+
+name: Native source tests and dependency audit
+
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            architecture: x64
+          - os: macos-14
+            architecture: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.architecture }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.16,<7" "pip-audit==2.10.1"
+      - run: python repository_audit.py --fail-on-secrets --output audit-report.json
+      - run: python -m pip_audit --strict
+      # Legacy transition tests require Tk's importable standard-library binding,
+      # but do not create a window. Do not turn a missing binding into a skip.
+      - run: python -c "import tkinter; print('Tk import available')"
+      - run: python -m unittest discover -s tests
+      - run: node tests/test_theme.cjs
+      - run: node tests/test_appearance.cjs
+      - run: node tests/test_workspace.cjs
+      - run: node tests/test_snapshot_polling.cjs
+      - run: node tests/test_fonts.cjs
+      - run: node tests/test_i18n.cjs
+      - run: node tests/test_platform_directory.cjs
+      # No credentials for publishing, binary uploads or release creation.

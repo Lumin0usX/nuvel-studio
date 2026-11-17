@@ -1,12 +1,47 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Lumin0usX
 
-"""Package gallery-dl as its own CLI, isolated from the proprietary GUI process."""
+"""Package the external image engine only after its license combination clears review."""
 from importlib.metadata import distribution
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+from dependency_audit import digest
+
+
+def license_evidence():
+    """Inspect installed terms without importing either engine or network code.
+
+    There is deliberately no environment-variable waiver. A different version,
+    upstream permission or packaging boundary needs a reviewed implementation.
+    """
+    packages = []
+    for name in ('gallery-dl', 'requests'):
+        package = distribution(name)
+        notices = []
+        for item in package.files or []:
+            if item.name.upper() in ('LICENSE', 'COPYING', 'NOTICE'):
+                path = Path(package.locate_file(item))
+                notices.append(dict(path=str(item), sha256=digest(path)))
+        packages.append(dict(name=name, version=package.version,
+            license=package.metadata.get('License-Expression') or package.metadata.get('License'),
+            notices=notices))
+    return dict(packages=packages, integration='Imports inside one PyInstaller executable',
+                status='BLOCKED: no verified permission/compatible combination implemented')
+
+
+def verify_licenses():
+    evidence = license_evidence()
+    gallery, requests = evidence['packages']
+    pair = f"gallery-dl {gallery['version']} ({gallery['license']}) + requests {requests['version']} ({requests['license']})"
+    if gallery['license'] == 'GPL-2.0-only' and requests['license'] == 'Apache-2.0':
+        reason = 'GPLv2-only/Apache-2.0 compatibility is unresolved; no applicable upstream exception has been verified.'
+    else:
+        reason = 'This changed dependency/license combination has not been reviewed.'
+    raise RuntimeError('Image-engine redistribution BLOCKED: ' + pair + '. ' + reason +
+                       ' See legal/LICENSE-RESOLUTION.md. Subprocess isolation of the GUI is not a waiver.')
 
 
 def verify_tool(executable):
@@ -21,6 +56,7 @@ def verify_tool(executable):
 
 
 def build_tool(output):
+    verify_licenses()  # stop before importing/freezing or creating candidate files
     import gallery_dl
     import PyInstaller.__main__
     source = Path(gallery_dl.__file__).resolve().parent
