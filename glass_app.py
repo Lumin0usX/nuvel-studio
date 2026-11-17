@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from download_engine import PLATFORMS, PLATFORM_DOMAINS, platform_modes, platform_support, download_error
 from platform_runtime import resource_path, ffmpeg_path, open_directory
-from image_download import download_images, image_support
+from image_download import download_images, image_error, image_support
 from media_quality import validate_quality, quality_label, media_options, add_video_postprocessor
 from ui_preferences import load_preferences, save_preferences
 from app_updates import AppUpdates
@@ -173,7 +173,7 @@ class StudioAPI:
         if options.get('mode') == 'image':
             return dict(unavailable=True, detail='โหมดภาพอ่านโพสต์หรืออัลบั้มเมื่อเริ่มดาวน์โหลด คุณภาพต้นฉบับจะเก็บไฟล์ตามที่ต้นทางส่งให้')
         cookies = options.get('cookies', 'none')
-        if cookies not in ('none', 'file', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi'):
+        if cookies not in ('none', 'file', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi', 'safari'):
             return dict(error='ตัวเลือก cookies ไม่ถูกต้อง')
         try:
             import yt_dlp
@@ -228,7 +228,7 @@ class StudioAPI:
             except ValueError as exc:
                 return dict(error=str(exc))
             cookies = options.get('cookies', 'none')
-            if cookies not in ('none', 'file', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi'):
+            if cookies not in ('none', 'file', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi', 'safari'):
                 return dict(error='ตัวเลือก cookies ไม่ถูกต้อง')
             cookie_path = str(options.get('cookie_path', '')).strip()
             if cookies == 'file' and not Path(cookie_path).is_file():
@@ -347,7 +347,7 @@ class StudioAPI:
             if self._cancel.is_set():
                 self._update(phase='cancelled', detail='หยุดแล้ว · ภาพที่โหลดเสร็จยังอยู่ในโฟลเดอร์', speed='', eta='')
             else:
-                self._update(phase='error', detail='ดาวน์โหลดภาพไม่สำเร็จ', error=safe_diagnostic(exc), speed='', eta='')
+                self._update(phase='error', detail='ดาวน์โหลดภาพไม่สำเร็จ', error=image_error(exc), speed='', eta='')
 
 
 def _serve(api):

@@ -312,6 +312,24 @@ def _run_gallery(command, url, folder, job_folder, cancel, update, cookies, cook
         reader.join(timeout=1)
 
 
+COOKIE_READ_HINT = ('อ่าน cookies จากเบราว์เซอร์ที่เลือกไม่ได้ ตรวจว่าติดตั้งและล็อกอินไว้ '
+                    '(Safari ต้องเปิด Full Disk Access ให้แอปใน System Settings)')
+LOGIN_HINT = 'โพสต์นี้ต้องล็อกอิน เลือก cookies จากเบราว์เซอร์ที่ล็อกอินบัญชีไว้ใน Settings'
+
+
+def image_error(exc):
+    """Prefix extractor diagnostics with an actionable sign-in hint."""
+    detail = safe_diagnostic(exc)
+    lower = detail.lower()
+    if 'cookies:' in lower or 'cookies database' in lower or 'operation not permitted' in lower:
+        hint = COOKIE_READ_HINT
+    elif any(word in lower for word in ('login page', 'login required', 'redirect to login', 'requires authentication')):
+        hint = LOGIN_HINT
+    else:
+        return detail
+    return hint + '\n\nรายละเอียด: ' + detail
+
+
 def download_images(url, folder, cancel, update, cookies='none', cookie_path='', quality='best', output_name=''):
     output_name = validate_output_name(output_name)
     # Known file links use streaming without needing the optional gallery CLI.
