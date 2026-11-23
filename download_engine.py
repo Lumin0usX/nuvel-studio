@@ -91,6 +91,17 @@ IMAGE_MODULES = {slug: slug for slug in (
 IMAGE_MODULES.update(fivehundredpx='500px', wikimediacommons='wikimedia')
 
 
+def platform_label(url):
+    """Name a source for generated file names; unknown hosts use their hostname."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(url).hostname or '').lower().removeprefix('www.')
+    for name, _key, slug, _color in PLATFORMS:
+        if any(host == domain or host.endswith('.' + domain) for domain in PLATFORM_DOMAINS[slug]):
+            # "X / Twitter" must not become a path separator in a file name.
+            return name.split(' / ')[0]
+    return host or 'NUVEL'
+
+
 def platform_modes(slug, status, engine):
     """Separate media capabilities; module presence is not a live-site test."""
     module = IMAGE_MODULES.get(slug)

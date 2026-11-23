@@ -49,14 +49,18 @@ const inputs = {'url': {value: ' https://example.org/clip '}, 'output-name': {va
   'download-form': {addEventListener: (event, handler) => {assert.equal(event, 'submit'); submit = handler;}}};
 const formContext = vm.createContext({$: id => inputs[id], parseURL: value => new URL(value),
   mode: () => selectedMode, qualities: {video: 'best', audio: '128', image: 'best'},
-  settings: {folder: '/downloads', cookies: 'none'}, startDownload: request => submitted = request});
+  settings: {folder: '/downloads', cookies: 'none', name_preset: 'custom'}, startDownload: request => submitted = request});
 vm.runInContext(source.slice(submitStart, submitEnd), formContext);
 for (selectedMode of ['video', 'audio', 'image']) {
   submit({preventDefault() {}});
   assert.equal(submitted.output_name, 'ทริป 100% {id}');
   assert.equal(submitted.mode, selectedMode);
+  assert.equal(submitted.name_preset, 'custom');
 }
 inputs['output-name'].value = '  ';
 submit({preventDefault() {}});
 assert.equal(submitted.output_name, '');
-console.log('Workspace passed: compact activity, optional literal output names and requests for all three modes');
+formContext.settings.name_preset = 'date_time';
+submit({preventDefault() {}});
+assert.equal(submitted.name_preset, 'date_time');
+console.log('Workspace passed: compact activity, naming presets, optional literal output names and requests for all three modes');

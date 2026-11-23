@@ -96,6 +96,22 @@ class PreferencesTests(unittest.TestCase):
                     save_preferences(dict(values, glassOpacity=opacity))
                 self.assertEqual(path.read_bytes(), before)
 
+    def test_name_preset_migrates_and_persists(self):
+        with tempfile.TemporaryDirectory() as folder, patch('ui_preferences.preferences_path', return_value=Path(folder, 'prefs.json')):
+            values = dict(folder=folder, sidebar='auto', density='comfortable', reducedMotion=False)
+            path = Path(folder, 'prefs.json')
+            path.write_text(json.dumps(values))
+            self.assertEqual(load_preferences()['namePreset'], 'source')
+            for preset in ('title', 'date_time', 'custom', 'source'):
+                saved = save_preferences(dict(values, namePreset=preset))
+                self.assertEqual(load_preferences(), saved)
+                self.assertEqual(saved['namePreset'], preset)
+            before = path.read_bytes()
+            for preset in (None, '', 'unknown', 3):
+                with self.subTest(preset=preset), self.assertRaises(ValueError):
+                    save_preferences(dict(values, namePreset=preset))
+                self.assertEqual(path.read_bytes(), before)
+
     def test_font_choices_remain_separate_across_language_changes(self):
         with tempfile.TemporaryDirectory() as folder, patch('ui_preferences.preferences_path', return_value=Path(folder, 'prefs.json')):
             values = dict(folder=folder, sidebar='auto', density='comfortable', reducedMotion=False)

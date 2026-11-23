@@ -35,12 +35,21 @@ class GlassAPITests(unittest.TestCase):
     def test_worker_success_and_history(self):
         self.api._update(phase='connecting',title='Clip title')
         with tempfile.TemporaryDirectory() as folder, patch('yt_dlp.YoutubeDL') as ydl, patch('glass_app.ffmpeg_path',return_value='ffmpeg'):
-            ydl.return_value.__enter__.return_value.download.return_value=0
+            def download(_):
+                options = ydl.call_args.args[0]
+                output = Path(options['outtmpl'].replace('%(autonumber)06d', '000001').replace(
+                    '%(title).150B [%(extractor_key)s-%(id)s] [audio].%(ext)s', 'Clip title [Generic-1] [audio].m4a'))
+                output.parent.mkdir(parents=True); output.write_bytes(b'audio')
+                options['post_hooks'][0](str(output))
+                return 0
+            ydl.return_value.__enter__.return_value.download.side_effect=download
             self.api._download('https://example.com/clip',folder,'audio','none','')
             state=self.api.snapshot()
             self.assertEqual(state['phase'],'done')
             self.assertEqual(state['history'][0]['folder'],folder)
             self.assertEqual(state['history'][0]['mode'],'audio')
+            self.assertEqual(state['history'][0]['title'],'Clip title [Generic-1] [audio].m4a')
+            self.assertEqual([p.name for p in Path(folder).iterdir()],['Clip title [Generic-1] [audio].m4a'])
             self.assertNotIn('cookiesfrombrowser',ydl.call_args.args[0])
             for option in ('allow_unplayable_formats', 'usenetrc', 'cachedir'):
                 self.assertIs(ydl.call_args.args[0][option], False)

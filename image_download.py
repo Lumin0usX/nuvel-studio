@@ -20,8 +20,8 @@ import time
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 from image_quality import resize_image
-from download_engine import COOKIE_READ_HINT, IMAGE_MODULES, PLATFORM_DOMAINS
-from output_names import validate_output_name, save_named_file
+from download_engine import COOKIE_READ_HINT, IMAGE_MODULES, PLATFORM_DOMAINS, platform_label
+from output_names import validate_output_name, validate_name_preset, preset_stem, hide_staging, save_named_file
 from diagnostics import SafeLogger, safe_diagnostic
 from secure_http import verified_context
 
@@ -120,9 +120,18 @@ def _safe_stem(url):
     return stem
 
 
-def download_direct(url, folder, cancel, update, cookies='none', cookie_path='', output_name=''):
+def image_stem(stem, url, name_preset, moment, output_name='', number=0, total=1):
+    """Name one saved image; albums number generated and custom names in download order."""
+    if name_preset == 'source':
+        return stem
+    base = output_name if name_preset == 'custom' else preset_stem(name_preset, stem, platform_label(url), moment, stem)
+    return base + (f'-{number:03d}' if total > 1 else '')
+
+
+def download_direct(url, folder, cancel, update, cookies='none', cookie_path='', output_name='', name_preset='source'):
     """Return None for HTML/non-images; never save an HTML page as an image."""
     check_cancel(cancel)
+    stem = image_stem(_safe_stem(url), url, name_preset, time.localtime(), output_name)
     request = Request(url, headers={'User-Agent': 'Mozilla/5.0 NUVEL-Studio', 'Accept': 'image/*,*/*;q=0.5'})
     # Cookie handling is explicitly opt-in. yt-dlp's jar is read in memory only.
     if cookies != 'none':
@@ -171,14 +180,13 @@ def download_direct(url, folder, cancel, update, cookies='none', cookie_path='',
                         raise RuntimeError('ไฟล์ภาพใหญ่เกิน 256 MB')
                     output.write(block)
                     elapsed = max(time.monotonic() - started, .01)
-                    update(phase='downloading', title=f'{output_name or _safe_stem(url)}.{extension}',
+                    update(phase='downloading', title=f'{stem}.{extension}',
                            detail='กำลังดาวน์โหลดภาพต้นฉบับ', percent=min(99, received * 100 / total) if total else 0,
                            progress_known=total > 0, speed=f'{received / elapsed / 1048576:.1f} MB/s', eta='')
                     block = response.read(65536)
             check_cancel(cancel)
             if total and received != total:
                 raise RuntimeError('ดาวน์โหลดภาพไม่ครบ ลองใหม่อีกครั้ง')
-            stem = output_name or _safe_stem(url)
             for number in range(10000):
                 name = f'{stem}{" (" + str(number) + ")" if number else ""}.{extension}'
                 target = Path(folder) / name
@@ -212,7 +220,7 @@ def gallery_args(command, url, folder, cookies, cookie_path):
     return args + ['--', url]
 
 
-def download_gallery(url, folder, cancel, update, cookies='none', cookie_path='', quality='best', output_name=''):
+def download_gallery(url, folder, cancel, update, cookies='none', cookie_path='', quality='best', output_name='', name_preset='source'):
     command = gallery_command()
     if not command:
         raise RuntimeError('โหลดภาพจากโพสต์ต้องติดตั้ง gallery-dl: รันตัวติดตั้งของแอปอีกครั้ง '
@@ -221,8 +229,10 @@ def download_gallery(url, folder, cancel, update, cookies='none', cookie_path=''
     # Isolate extractor paths and collisions until files are ready, then place
     # the completed images directly in the selected destination.
     job_folder = Path(tempfile.mkdtemp(dir=folder, prefix='.studio-images-'))
+    moment = time.localtime()
     saved_paths, targets = [], []
     try:
+        hide_staging(job_folder)
         _run_gallery(command, url, folder, job_folder, cancel, update, cookies, cookie_path, quality, saved_paths)
     finally:
         # Keep completed images even when a later image fails or is cancelled.
@@ -236,15 +246,13 @@ def download_gallery(url, folder, cancel, update, cookies='none', cookie_path=''
                 saved_paths.append(path)
                 known.add(path.resolve())
         for number, path in enumerate(saved_paths, 1):
-            stem = path.stem
-            if output_name:
-                stem = output_name + (f'-{number:03d}' if len(saved_paths) > 1 else '')
+            stem = image_stem(path.stem, url, name_preset, moment, output_name, number, len(saved_paths))
             target = save_named_file(path, folder, stem)
             targets.append(target)
             path.unlink()
         shutil.rmtree(job_folder)
     title = f'ภาพจาก {urlsplit(url).hostname} ({len(targets)} ภาพ)'
-    if output_name:
+    if name_preset == 'custom' or (name_preset != 'source' and len(targets) == 1):
         title = targets[0].name if len(targets) == 1 else output_name
     return dict(count=len(targets), folder=str(folder), title=title)
 
@@ -328,15 +336,18 @@ def image_error(exc):
     return hint + '\n\nรายละเอียด: ' + detail
 
 
-def download_images(url, folder, cancel, update, cookies='none', cookie_path='', quality='best', output_name=''):
+def download_images(url, folder, cancel, update, cookies='none', cookie_path='', quality='best', output_name='', name_preset=None):
     output_name = validate_output_name(output_name)
+    name_preset = validate_name_preset(name_preset or ('custom' if output_name else 'source'))
+    if name_preset == 'custom' and not output_name:
+        name_preset = 'source'  # A blank custom name keeps the source name.
     # Known file links use streaming without needing the optional gallery CLI.
     # Extensionless links are probed only on hosts without gallery support.
     host = urlsplit(url).hostname.lower()
     gallery_hosts = tuple(domain for slug in IMAGE_MODULES for domain in PLATFORM_DOMAINS[slug])
     direct = is_direct_url(url)
     if direct or not any(host == domain or host.endswith('.' + domain) for domain in gallery_hosts):
-        result = download_direct(url, folder, cancel, update, cookies, cookie_path, output_name=output_name)
+        result = download_direct(url, folder, cancel, update, cookies, cookie_path, output_name=output_name, name_preset=name_preset)
         if result:
             if quality != 'best':
                 update(phase='processing', progress_known=False, speed='', eta='', detail='กำลังปรับขนาดภาพตามที่เลือก')
@@ -344,4 +355,5 @@ def download_images(url, folder, cancel, update, cookies='none', cookie_path='',
             return result
         if direct:
             raise RuntimeError('ลิงก์นี้ไม่ได้ส่งไฟล์ภาพที่รองรับ อาจเป็นหน้าเข้าสู่ระบบหรือไฟล์ชนิดอื่น')
-    return download_gallery(url, folder, cancel, update, cookies, cookie_path, quality=quality, output_name=output_name)
+    return download_gallery(url, folder, cancel, update, cookies, cookie_path, quality=quality,
+                            output_name=output_name, name_preset=name_preset)

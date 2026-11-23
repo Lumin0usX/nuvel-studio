@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright © 2026 Lumin0usX
 
-"""Literal output names shared by the media and image downloaders."""
+"""Literal output names and naming presets shared by the media and image downloaders."""
+import ctypes
+import os
 from pathlib import Path
 import re
+import sys
+import time
 import unicodedata
 
 
@@ -33,6 +37,33 @@ def validate_output_name(value=''):
     return name
 
 
+# 'custom' uses the literal name typed by the person; every other preset is
+# generated, and save_named_file() keeps each result unique in the folder.
+NAME_PRESETS = ('source', 'title', 'title_date', 'platform_date', 'date_time', 'custom')
+INVALID_PRESET = 'Choose a naming preset from the list.'
+FILE_HIDDEN = 0x2  # FILE_ATTRIBUTE_HIDDEN
+
+
+def validate_name_preset(value='source'):
+    if value not in NAME_PRESETS:
+        raise ValueError(INVALID_PRESET)
+    return value
+
+
+def preset_stem(preset, title, platform, moment, source):
+    """Fill a generated preset. title/source are fields chosen by the caller:
+    yt-dlp template fields for media, literal file stems for images."""
+    date, clock = time.strftime('%Y-%m-%d', moment), time.strftime('%H-%M-%S', moment)
+    return dict(source=source, title=title, title_date=f'{title} {date}',
+                platform_date=f'{platform} {date} {clock}', date_time=f'{date} {clock}')[preset]
+
+
+def hide_staging(path):
+    """Dot-prefixed staging folders are hidden by Finder, not by Windows Explorer."""
+    if sys.platform == 'win32' and not ctypes.windll.kernel32.SetFileAttributesW(str(path), FILE_HIDDEN):
+        raise ctypes.WinError()
+
+
 def save_named_file(source, folder, stem, check_cancel=lambda: None):
     """Publish a completed file with exclusive creation, preserving any namesakes."""
     source, folder = Path(source), Path(folder)
@@ -44,6 +75,15 @@ def save_named_file(source, folder, stem, check_cancel=lambda: None):
         prefix = stem.encode('utf-8')[:255 - len(suffix.encode('utf-8'))].decode('utf-8', errors='ignore')
         name = prefix + suffix
         target = folder / name
+        # Staging lives inside the destination, so a hard link publishes large
+        # videos without a second copy. Linking never replaces an existing file.
+        try:
+            os.link(source, target)
+            return target
+        except FileExistsError:
+            continue
+        except OSError:
+            pass  # FAT/exFAT and some network shares have no hard links: copy instead.
         try:
             destination = target.open('xb')
         except FileExistsError:

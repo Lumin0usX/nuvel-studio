@@ -8,7 +8,11 @@ window.StudioI18n.capture(document.body);
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
 const storageKey = 'nuvel-obsidian-preferences-v1';
-const settings = {folder: '', cookies: 'none', cookie_path: ''};
+const settings = {folder: '', cookies: 'none', cookie_path: '', name_preset: 'source'};
+const namePresets = ['source', 'title', 'title_date', 'platform_date', 'date_time', 'custom'];
+const namePresetHints = {source: 'Keeps the name from the source.', title: 'Uses the media title without the source ID.',
+  title_date: "Adds today's date after the media title.", platform_date: 'Names the file by platform with the download date and time.',
+  date_time: 'Names the file by download date and time.', custom: 'Leave blank to use the source name. No extension needed.'};
 const appearance = {sidebar: 'auto', reducedMotion: false, density: 'comfortable', language: 'th', theme: 'dark', visualStyle: 'obsidian', glassOpacity: 72, fonts: window.StudioFonts.clean()};
 const qualities = {video: 'best', audio: 'best', image: 'best'};
 const qualityChoices = {
@@ -108,6 +112,7 @@ document.querySelector('.skip-link').addEventListener('click', event => {event.p
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
   if (typeof saved.folder === 'string') settings.folder = saved.folder;
+  if (namePresets.includes(saved.namePreset)) settings.name_preset = saved.namePreset;
   if (['auto','expanded','collapsed'].includes(saved.sidebar)) appearance.sidebar = saved.sidebar;
   if (typeof saved.reducedMotion === 'boolean') appearance.reducedMotion = saved.reducedMotion;
   if (['comfortable','compact'].includes(saved.density)) appearance.density = saved.density;
@@ -120,13 +125,13 @@ try {
 window.StudioI18n.setLanguage(appearance.language);
 window.StudioI18n.translateStatic();
 function persistPreferences() {
-  try { localStorage.setItem(storageKey, JSON.stringify({...appearance, folder: settings.folder})); return true; }
+  try { localStorage.setItem(storageKey, JSON.stringify({...appearance, folder: settings.folder, namePreset: settings.name_preset})); return true; }
   catch { return false; }
 }
 async function saveDevicePreferences() {
   persistPreferences();
   if (!connected) return {error: t('ยังไม่เชื่อมต่อกับแอป · ใช้การตั้งค่าในรอบนี้')};
-  const values = {...appearance, fonts: {...appearance.fonts}, folder: settings.folder};
+  const values = {...appearance, fonts: {...appearance.fonts}, folder: settings.folder, namePreset: settings.name_preset};
   // Rapid language changes must reach the device store in selection order.
   preferenceSave = preferenceSave.catch(() => {}).then(() => api('save_preferences', values));
   return preferenceSave;
@@ -168,10 +173,19 @@ function renderQuality() {
     current === 'audio' ? (value === 'best' ? t('Keeps the best original audio format.') : t('Converts to MP3; source quality still applies.')) :
     value === 'best' ? t('Keeps the original image file.') : t('Resizes without enlarging smaller images.');
   $('image-hint').hidden = current !== 'image';
-  $('output-name-hint').textContent = t('Leave blank to use the source name. No extension needed.') +
-    (current === 'image' ? ' ' + t('Albums add a number to each image.') : '');
-  renderPlatforms(knownPlatforms); updateButtons();
+  renderNaming(); renderPlatforms(knownPlatforms); updateButtons();
 }
+function renderNaming() {
+  const preset = settings.name_preset;
+  $('name-preset').value = preset; $('output-name').hidden = preset !== 'custom';
+  $('output-name-hint').textContent = t(namePresetHints[preset]) + ' ' + t('Existing files are kept; repeated names get a number.') +
+    (mode() === 'image' && preset !== 'source' ? ' ' + t('Albums add a number to each image.') : '');
+}
+$('name-preset').addEventListener('change', async () => {
+  settings.name_preset = $('name-preset').value; renderNaming();
+  if (settings.name_preset === 'custom') $('output-name').focus();
+  try {const result = await saveDevicePreferences(); if (result.error) toast(translateBackend(result.error));} catch (error) {toast(error.message);}
+});
 $('quality').addEventListener('change', () => {qualities[mode()] = $('quality').value; renderQuality();});
 document.querySelectorAll('input[name="mode"]').forEach(input => input.addEventListener('change', () => {
   renderQuality(); resetMetadata(); if (parseURL($('url').value.trim())) scheduleAnalysis();
@@ -642,7 +656,7 @@ function render(state) {
       appearance.visualStyle = preferences.visualStyle || 'obsidian';
       appearance.glassOpacity = window.StudioAppearance.normalizeOpacity(preferences.glassOpacity);
       appearance.fonts = window.StudioFonts.clean(preferences.fonts);
-      settings.folder = preferences.folder; applyAppearance();
+      settings.folder = preferences.folder; settings.name_preset = preferences.namePreset || 'source'; applyAppearance(); renderNaming();
     } else if (!settings.folder) settings.folder = state.folder;
     applyLanguage(); updateFolder(); ready = true;
     if (currentPage === 'settings' && !settingsDirty) fillSettings();
