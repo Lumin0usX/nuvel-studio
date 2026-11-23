@@ -121,19 +121,34 @@ def platform_support():
     return __version__, states
 
 
+COOKIE_READ_HINT = ('อ่าน cookies จากเบราว์เซอร์ที่เลือกไม่ได้ ตรวจว่าติดตั้งและล็อกอินไว้ '
+                    '(Safari ต้องเปิด Full Disk Access ให้แอปใน System Settings)')
+X_NOT_ARCHIVED_HINT = 'โพสต์นี้อาจถูกลบไปแล้ว และยังไม่มีสำเนาวิดีโอใน Web Archive จึงกู้คืนไม่ได้'
+COOKIE_ACCESS_ERRORS = ('operation not permitted', 'cookies database')
+LOGIN_ERRORS = ('login', 'logged-in', 'logged in', 'sign in', 'private', 'authentication', '403',
+                'empty media response', 'not granting access', '--cookies')
+
+
 def download_error(exc):
     from diagnostics import safe_diagnostic
     detail = safe_diagnostic(exc)
     lower = detail.lower()
-    if 'requested format is not available' in lower:
+    if 'web archive ไม่ตอบสนองชั่วคราว' in lower:
+        hint = 'Web Archive ไม่ตอบสนองชั่วคราว ลองใหม่ภายหลัง'
+    elif 'ไม่พบสำเนาวิดีโอของโพสต์นี้ใน web archive' in lower:
+        hint = X_NOT_ARCHIVED_HINT
+    elif 'requested format is not available' in lower:
         hint = 'ต้นทางไม่มีไฟล์ตามเพดานความละเอียดที่เลือก ลองเพิ่มความละเอียดหรือเลือกสูงสุดจากต้นทาง'
     elif "unsupported url" in lower:
         hint = "ยังไม่รองรับลิงก์นี้ ลองใช้ลิงก์คลิปโดยตรงหรืออัปเดตผ่าน install.bat"
     elif "drm" in lower:
         hint = "คลิปนี้มี DRM โปรแกรมไม่รองรับการดาวน์โหลดเนื้อหานี้"
-    elif any(word in lower for word in ("cookie", "decrypt", "dpapi")):
+    elif any(word in lower for word in COOKIE_ACCESS_ERRORS):
+        hint = COOKIE_READ_HINT
+    elif any(word in lower for word in ("decrypt", "dpapi", "load cookies", "cookie file")):
         hint = "อ่าน cookies ไม่สำเร็จ ลองปิดเบราว์เซอร์ หรือใช้ไฟล์ cookies.txt / Firefox"
-    elif any(word in lower for word in ("login", "sign in", "private", "authentication", "403")):
+    # Extractors often suggest --cookies in sign-in errors; those are login walls, not cookie failures.
+    elif any(word in lower for word in LOGIN_ERRORS):
         hint = "คลิปอาจต้องล็อกอิน เลือก cookies จากบัญชีที่เปิดคลิปนี้ได้"
     else:
         hint = "ลองใช้ลิงก์คลิปโดยตรง และอัปเดตผ่าน install.bat หากเว็บเปลี่ยนระบบ"

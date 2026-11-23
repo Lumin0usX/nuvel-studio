@@ -20,7 +20,7 @@ import time
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 from image_quality import resize_image
-from download_engine import IMAGE_MODULES, PLATFORM_DOMAINS
+from download_engine import COOKIE_READ_HINT, IMAGE_MODULES, PLATFORM_DOMAINS
 from output_names import validate_output_name, save_named_file
 from diagnostics import SafeLogger, safe_diagnostic
 from secure_http import verified_context
@@ -312,8 +312,6 @@ def _run_gallery(command, url, folder, job_folder, cancel, update, cookies, cook
         reader.join(timeout=1)
 
 
-COOKIE_READ_HINT = ('อ่าน cookies จากเบราว์เซอร์ที่เลือกไม่ได้ ตรวจว่าติดตั้งและล็อกอินไว้ '
-                    '(Safari ต้องเปิด Full Disk Access ให้แอปใน System Settings)')
 LOGIN_HINT = 'โพสต์นี้ต้องล็อกอิน เลือก cookies จากเบราว์เซอร์ที่ล็อกอินบัญชีไว้ใน Settings'
 
 

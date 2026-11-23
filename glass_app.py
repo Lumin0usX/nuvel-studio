@@ -25,6 +25,7 @@ from ui_preferences import load_preferences, save_preferences
 from app_updates import AppUpdates
 from app_version import DISPLAY_NAME
 from output_names import validate_output_name, save_named_file
+from x_recovery import recover_x_video, tweet_parts
 from diagnostics import SafeLogger, safe_diagnostic
 
 
@@ -260,9 +261,10 @@ class StudioAPI:
             def check_cancel():
                 if self._cancel.is_set():
                     raise RuntimeError('Download cancelled')
+            recovered_title = []
             def progress(data):
                 check_cancel()
-                title = data.get('info_dict', {}).get('title') or self._state['title']
+                title = (recovered_title[:1] or [data.get('info_dict', {}).get('title') or self._state['title']])[0]
                 if data['status'] == 'downloading':
                     total = data.get('total_bytes') or data.get('total_bytes_estimate') or 0
                     percent = min(100, data.get('downloaded_bytes', 0) * 100 / total) if total else 0
@@ -302,18 +304,44 @@ class StudioAPI:
                 opts.update(media_options(mode, quality))
                 if cookies not in ('none', 'file'):
                     opts['cookiesfrombrowser'] = (cookies,)
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    add_video_postprocessor(ydl, mode, check_cancel)
-                    if cookies == 'file':
-                        from yt_dlp.cookies import YoutubeDLCookieJar
-                        jar = YoutubeDLCookieJar(cookie_path)
-                        jar.load(ignore_discard=True, ignore_expires=True)
-                        jar.filename = None
-                        ydl.cookiejar = jar
-                    check_cancel()
-                    if ydl.download([url]):
-                        raise RuntimeError('ดาวน์โหลดไม่สำเร็จ ลองใช้ลิงก์คลิปโดยตรง')
-                    check_cancel()
+
+                def fetch(target, options, use_cookies=True):
+                    with yt_dlp.YoutubeDL(options) as ydl:
+                        add_video_postprocessor(ydl, mode, check_cancel)
+                        if use_cookies and cookies == 'file':
+                            from yt_dlp.cookies import YoutubeDLCookieJar
+                            jar = YoutubeDLCookieJar(cookie_path)
+                            jar.load(ignore_discard=True, ignore_expires=True)
+                            jar.filename = None
+                            ydl.cookiejar = jar
+                        check_cancel()
+                        if ydl.download([target]):
+                            raise RuntimeError('ดาวน์โหลดไม่สำเร็จ ลองใช้ลิงก์คลิปโดยตรง')
+                        check_cancel()
+                try:
+                    fetch(url, opts)
+                except Exception as original:
+                    if self._cancel.is_set() or not tweet_parts(url):
+                        raise
+                    # A removed X post: look for a public archived copy instead.
+                    self._update(phase='connecting', progress_known=False, percent=0, speed='', eta='',
+                                 detail='โพสต์บน X ใช้ไม่ได้ · กำลังค้นหาสำเนาจาก Web Archive')
+                    try:
+                        recovered = recover_x_video(url, self._cancel, quality if mode == 'video' else 'best')
+                    except RuntimeError as lookup:
+                        if self._cancel.is_set():
+                            raise
+                        raise RuntimeError(f'{original}\n{lookup}') from original
+                    if not recovered:
+                        raise RuntimeError(f'{original}\nไม่พบสำเนาวิดีโอของโพสต์นี้ใน Web Archive') from original
+                    recovered_title.append(recovered['title'])
+                    self._update(title=recovered['title'], source='X · Web Archive',
+                                 detail='พบสำเนาที่เก็บไว้ · กำลังดาวน์โหลด')
+                    retry = dict(opts, format='bestaudio/best' if mode == 'audio' else 'best')
+                    retry.pop('cookiesfrombrowser', None)  # archive/CDN hosts never get X cookies
+                    if not output_name:
+                        retry['outtmpl'] = os.path.join(work_folder, recovered['stem'] + media_suffix + '.%(ext)s')
+                    fetch(recovered['url'], retry, use_cookies=False)
                 if output_name and not named_files:
                     raise RuntimeError('The download did not return a valid output file.')
             if named_files:
