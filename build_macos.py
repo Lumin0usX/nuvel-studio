@@ -15,21 +15,42 @@ from datetime import datetime
 def main():
     from check_macos import main as preflight
     preflight()
-    from ffmpeg_distribution import selected_bundle, verify_media, stage_runtime
-    ffmpeg, ffmpeg_source, _ = selected_bundle('macos-arm64')
-    verify_media(ffmpeg, 'macos-arm64')
+    from ffmpeg_distribution import (selected_bundle, verify_media, stage_runtime, release_build,
+                                     stage_local_runtime, LOCAL_BUILD_NOTICE)
+    release = release_build()
+    if release:
+        ffmpeg, ffmpeg_source, _ = selected_bundle('macos-arm64')
+        verify_media(ffmpeg, 'macos-arm64')
+    else:
+        print('Personal build for this Mac: using the FFmpeg installed by pip. Not for redistribution.', flush=True)
     import PyInstaller.__main__
     project = Path(__file__).resolve().parent
     # A fresh output directory preserves previous builds.
     output = project / 'dist' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     staging = output / 'build-input'
     staging.mkdir(parents=True)
-    ffmpeg_arguments = stage_runtime(ffmpeg, staging / 'ffmpeg-runtime', ':')
+    if release:
+        ffmpeg_arguments = stage_runtime(ffmpeg, staging / 'ffmpeg-runtime', ':')
+    else:
+        ffmpeg_arguments = stage_local_runtime(staging / 'ffmpeg-runtime', ':', 'macos-arm64')
     from app_version import VERSION, DISPLAY_NAME
-    from build_gallery_tool import build_tool
-    gallery, gallery_source = build_tool(output)
+    if not release:
+        from build_gallery_tool import local_engine
+        gallery_data = local_engine(staging, ':')
+    else:
+        # Personal builds use gallery-dl from this project's environment instead of
+        # bundling it; the bundled engine is subject to the release license review.
+        from build_gallery_tool import build_tool
+        gallery, gallery_source = build_tool(output)
+        gallery_data = ['--add-binary', str(gallery) + ':bin',
+                        '--add-data', str(gallery_source) + ':third-party/gallery-dl']
     from native_materials import stage_materials, verify_candidate, inventory
-    native_source = stage_materials(staging / 'native-materials', 'macos-arm64')
+    release_data = []
+    if release:
+        native_source = stage_materials(staging / 'native-materials', 'macos-arm64')
+        release_data = ['--add-data', str(ffmpeg_source) + ':third-party/ffmpeg/source',
+                        '--add-data', str(ffmpeg.parent / 'manifest.json') + ':third-party/ffmpeg',
+                        '--add-data', str(native_source) + ':third-party/native']
     PyInstaller.__main__.run([
         str(project / 'nuvel_studio.py'), '--name', DISPLAY_NAME,
         '--windowed', '--onedir', '--target-arch', 'arm64',
@@ -40,11 +61,8 @@ def main():
         '--add-data', str(project / 'assets') + ':assets',
         '--add-data', str(project / 'ui') + ':ui',
         *ffmpeg_arguments,
-        '--add-binary', str(gallery) + ':bin',
-        '--add-data', str(gallery_source) + ':third-party/gallery-dl',
-        '--add-data', str(ffmpeg_source) + ':third-party/ffmpeg/source',
-        '--add-data', str(ffmpeg.parent / 'manifest.json') + ':third-party/ffmpeg',
-        '--add-data', str(native_source) + ':third-party/native',
+        *gallery_data,
+        *release_data,
         '--collect-all', 'yt_dlp', '--collect-all', 'yt_dlp_ejs',
         '--collect-all', 'curl_cffi', '--collect-all', 'certifi',
         '--collect-all', 'webview', '--hidden-import', 'webview.platforms.cocoa',
@@ -76,7 +94,10 @@ def main():
     write_marker(app, 'macos-arm64')
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         shutil.copy2(project / name, app / 'Contents/Resources' / name)
-    verify_candidate(app, native_source, output / 'native-pre-sign.json')
+    if release:
+        verify_candidate(app, native_source, output / 'native-pre-sign.json')
+    else:
+        (app / 'Contents/Resources/LOCAL-BUILD.txt').write_text(LOCAL_BUILD_NOTICE, encoding='utf-8')
     from macos_distribution import sign_bundle
     sign_bundle(app)
     # The inventory includes the code-signature resources and is itself a

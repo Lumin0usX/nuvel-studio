@@ -55,6 +55,22 @@ def verify_tool(executable):
                            f'(exit code {result.returncode}):\n{details}')
 
 
+def local_engine(staging, separator):
+    """Point a personal build at gallery-dl in the environment running this build.
+
+    Nothing is bundled, so the release-only license review does not apply.
+    """
+    import json
+    from image_download import LOCAL_ENGINE
+    executable = shutil.which('gallery-dl', path=str(Path(sys.executable).parent))
+    if not executable:
+        raise RuntimeError('gallery-dl is missing from the build environment. Run the installer again.')
+    record = Path(staging) / LOCAL_ENGINE
+    record.write_text(json.dumps(dict(gallery=str(Path(executable).resolve()))), encoding='utf-8')
+    verify_tool(executable)
+    return ['--add-data', str(record) + separator + '.']
+
+
 def build_tool(output):
     verify_licenses()  # stop before importing/freezing or creating candidate files
     import gallery_dl

@@ -6,6 +6,7 @@ from collections import deque
 from functools import partial
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 import importlib.util
+import json
 import os
 from pathlib import Path
 import queue
@@ -28,6 +29,7 @@ from secure_http import verified_context
 EXTENSIONS = ('jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic', 'heif', 'bmp', 'tif', 'tiff', 'jxl', 'ico')
 MAX_IMAGE_BYTES = 256 * 1024 * 1024
 MARKER = 'STUDIO_IMAGE_SAVED:'
+LOCAL_ENGINE = 'local-engine.json'
 CREATE_FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
@@ -45,6 +47,14 @@ def gallery_command():
         app_folder = Path(sys.executable).resolve().parent
         if app_folder.name == 'nuvel-windows':
             managed = app_folder.parent / '.venv-windows-build/Scripts/gallery-dl.exe'
+            if managed.is_file():
+                return [str(managed)]
+    if getattr(sys, 'frozen', False):
+        # Personal builds record the gallery-dl of the project environment that built them.
+        from platform_runtime import resource_path
+        recorded = resource_path(LOCAL_ENGINE)
+        if recorded.is_file():
+            managed = Path(json.loads(recorded.read_text(encoding='utf-8'))['gallery'])
             if managed.is_file():
                 return [str(managed)]
     executable = shutil.which('gallery-dl')

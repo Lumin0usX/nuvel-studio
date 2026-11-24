@@ -26,6 +26,20 @@ class GalleryToolAcceptanceTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, 'has not been reviewed'):
             verify_licenses()
 
+    def test_personal_build_records_the_environment_engine_without_bundling(self):
+        import json, tempfile
+        from pathlib import Path
+        from build_gallery_tool import local_engine
+        with tempfile.TemporaryDirectory() as folder, patch('build_gallery_tool.verify_tool') as tool_check, \
+                patch('build_gallery_tool.verify_licenses') as release_check:
+            arguments = local_engine(folder, ':')
+            record = Path(folder) / 'local-engine.json'
+            self.assertEqual(arguments, ['--add-data', str(record) + ':.'])
+            engine = Path(json.loads(record.read_text(encoding='utf-8'))['gallery'])
+            self.assertTrue(engine.is_file())
+            tool_check.assert_called_once()
+            release_check.assert_not_called()
+
     def test_loader_failure_exposes_stderr_instead_of_only_a_generic_error(self):
         result = subprocess.CompletedProcess([], 1, '', 'semctl: Operation not permitted\n')
         with patch('build_gallery_tool.subprocess.run', return_value=result):

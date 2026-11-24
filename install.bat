@@ -27,6 +27,7 @@ if /i "%~1"=="--check" goto check
 %NUVEL_PYTHON% -m pip install --upgrade -r "%~dp0requirements.txt"
 set "NUVEL_EXIT=%errorlevel%"
 if not "%NUVEL_EXIT%"=="0" goto failed
+%NUVEL_PYTHON% "%~dp0environment_check.py" --record
 %NUVEL_PYTHON% "%~dp0create_windows_launcher.py"
 set "NUVEL_EXIT=%errorlevel%"
 if not "%NUVEL_EXIT%"=="0" goto failed

@@ -19,6 +19,11 @@ from app_version import DISPLAY_NAME
 class WindowsBuildWorkflowTests(unittest.TestCase):
     def test_packaged_branding_flows_through_the_real_publication_code(self):
         """Mock native tools, then exercise actual file copying, shortcuts and ZIP layout."""
+        for release in (True, False):
+            with self.subTest(release=release):
+                self._check_build(release)
+
+    def _check_build(self, release):
         import windows_distribution
         source = Path(build_windows.__file__).resolve().parent
         with tempfile.TemporaryDirectory(prefix='NÜVEL ไทย build ') as temporary:
@@ -59,32 +64,51 @@ class WindowsBuildWorkflowTests(unittest.TestCase):
             with patch.object(build_windows, 'PROJECT', project), \
                     patch.dict(sys.modules, {'webview.platforms.edgechromium': Mock(), 'Microsoft.Web.WebView2.Core': core,
                                             'PyInstaller': pyinstaller, 'PyInstaller.__main__': pyinstaller.__main__}), \
-                    patch('ffmpeg_distribution.selected_bundle', return_value=(ffmpeg, gallery_source, {})), \
+                    patch('ffmpeg_distribution.selected_bundle', return_value=(ffmpeg, gallery_source, {})) as bundle, \
                     patch('ffmpeg_distribution.verify_media') as media_check, \
                     patch('ffmpeg_distribution.stage_runtime', return_value=['--add-binary', str(ffmpeg) + ';bin']) as ffmpeg_stage, \
-                    patch('build_gallery_tool.build_tool', return_value=(gallery, gallery_source)), \
+                    patch('ffmpeg_distribution.stage_local_runtime', return_value=['--add-binary', str(ffmpeg) + ';bin']) as local_stage, \
+                    patch('build_gallery_tool.build_tool', return_value=(gallery, gallery_source)) as gallery_build, \
+                    patch('build_gallery_tool.local_engine', return_value=['--add-data', 'engine.json;.']) as local_gallery, \
                     patch('native_materials.stage_materials', return_value=gallery_source) as native_stage, \
                     patch('native_materials.verify_candidate') as native_verify, \
                     patch.object(build_windows.subprocess, 'CREATE_NO_WINDOW', 0, create=True), \
                     patch.object(build_windows.subprocess, 'run'), \
                     patch.object(windows_distribution, 'verify_app') as verify, \
                     patch.object(windows_distribution, 'create_launcher', side_effect=shortcut), \
-                    patch.dict(build_windows.os.environ, {'CI': ''}), redirect_stdout(io.StringIO()):
+                    patch.dict(build_windows.os.environ, {'CI': '', 'NUVEL_FFMPEG_BUNDLE': '/test-only' if release else ''}), \
+                    redirect_stdout(io.StringIO()):
                 build_windows.build()
             args = recorded['args']
-            self.assertEqual(media_check.call_count, 2)
-            self.assertEqual(media_check.call_args_list[0].args, (ffmpeg, 'windows-x64'))
-            self.assertEqual(media_check.call_args_list[1].args[0].parts[-3:], ('_internal', 'bin', 'ffmpeg.exe'))
-            self.assertEqual(ffmpeg_stage.call_args.args[2], ';')
-            self.assertEqual(native_stage.call_args.args[1], 'windows-x64')
-            self.assertEqual(native_verify.call_count, 1)
-            self.assertIn(str(gallery_source) + ';third-party/native', args)
+            if release:
+                self.assertEqual(media_check.call_count, 2)
+                self.assertEqual(media_check.call_args_list[0].args, (ffmpeg, 'windows-x64'))
+                self.assertEqual(ffmpeg_stage.call_args.args[2], ';')
+                self.assertEqual(native_stage.call_args.args[1], 'windows-x64')
+                self.assertEqual(native_verify.call_count, 1)
+                self.assertIn(str(gallery_source) + ';third-party/native', args)
+                self.assertIn(str(gallery_source) + ';third-party/ffmpeg/source', args)
+                local_stage.assert_not_called()
+                local_gallery.assert_not_called()
+                self.assertIn(str(gallery) + ';bin', args)
+            else:
+                gallery_build.assert_not_called()
+                self.assertEqual(local_gallery.call_args.args[1], ';')
+                self.assertIn('engine.json;.', args)
+                self.assertNotIn(str(gallery) + ';bin', args)
+                # A personal build never asks for release evidence or ships it.
+                bundle.assert_not_called(); native_stage.assert_not_called(); native_verify.assert_not_called()
+                ffmpeg_stage.assert_not_called()
+                self.assertEqual(local_stage.call_args.args[1:], (';', 'windows-x64'))
+                self.assertEqual(media_check.call_count, 1)
+                self.assertFalse([arg for arg in args if 'third-party/ffmpeg' in arg or 'third-party/native' in arg])
+                self.assertIn('Do not redistribute', (project / 'nuvel-windows/LOCAL-BUILD.txt').read_text(encoding='utf-8'))
+            self.assertEqual(media_check.call_args_list[-1].args[0].parts[-3:], ('_internal', 'bin', 'ffmpeg.exe'))
             self.assertEqual(args[args.index('--name') + 1], DISPLAY_NAME)
             self.assertIn('--windowed', args)
             excluded = [args[index + 1] for index, arg in enumerate(args) if arg == '--exclude-module']
             self.assertIn('PyInstaller', excluded)
             self.assertIn('yt_dlp.__pyinstaller', excluded)
-            self.assertIn(str(gallery_source) + ';third-party/ffmpeg/source', args)
             self.assertEqual(Path(args[args.index('--icon') + 1]).suffix, '.ico')
             self.assertIn("StringStruct('ProductName', 'NÜVEL Studio')", recorded['version'])
             self.assertIn("StringStruct('FileDescription', 'NÜVEL Studio')", recorded['version'])

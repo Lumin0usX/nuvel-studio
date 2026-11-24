@@ -513,8 +513,12 @@ def main(native_only=False):
         if getattr(sys, 'frozen', False):
             from font_assets import check_font_assets
             check_font_assets()
-            gallery = resource_path('bin', 'gallery-dl.exe' if sys.platform == 'win32' else 'gallery-dl')
-            result = subprocess.run([str(gallery), '--config-ignore', '--list-modules'], check=True,
+            from image_download import gallery_command
+            # Release packages bundle the engine; personal builds use the project's environment.
+            gallery = gallery_command()
+            if not gallery:
+                raise RuntimeError('The image engine (gallery-dl) was not found.')
+            result = subprocess.run(gallery + ['--config-ignore', '--list-modules'], check=True,
                                     capture_output=True, timeout=45,
                                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             if not result.stdout.strip():

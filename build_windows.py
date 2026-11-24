@@ -40,9 +40,14 @@ def build():
     from Microsoft.Web.WebView2.Core import CoreWebView2Environment
     if not CoreWebView2Environment.GetAvailableBrowserVersionString():
         raise RuntimeError('Microsoft Edge WebView2 Runtime is required.')
-    from ffmpeg_distribution import selected_bundle, verify_media, stage_runtime
-    ffmpeg_input, ffmpeg_source, _ = selected_bundle('windows-x64')
-    verify_media(ffmpeg_input, 'windows-x64')
+    from ffmpeg_distribution import (selected_bundle, verify_media, stage_runtime, release_build,
+                                     stage_local_runtime, LOCAL_BUILD_NOTICE)
+    release = release_build()
+    if release:
+        ffmpeg_input, ffmpeg_source, _ = selected_bundle('windows-x64')
+        verify_media(ffmpeg_input, 'windows-x64')
+    else:
+        print('Personal build for this PC: using the FFmpeg installed by pip. Not for redistribution.', flush=True)
     import PyInstaller.__main__
     for filename in ('index.html', 'studio.css', 'i18n.js', 'studio.js', 'theme.js', 'appearance.js', 'fonts.js', 'fonts.css', 'font-catalog.js'):
         if not (PROJECT / 'ui' / filename).is_file():
@@ -55,15 +60,31 @@ def build():
     staging = output / 'build-input'
     staging.mkdir(parents=True)
     ffmpeg_runtime = staging / 'ffmpeg-runtime'
-    ffmpeg_arguments = stage_runtime(ffmpeg_input, ffmpeg_runtime, ';')
+    if release:
+        ffmpeg_arguments = stage_runtime(ffmpeg_input, ffmpeg_runtime, ';')
+    else:
+        ffmpeg_arguments = stage_local_runtime(ffmpeg_runtime, ';', 'windows-x64')
     ffmpeg = ffmpeg_runtime / 'ffmpeg.exe'
     subprocess.run([str(ffmpeg), '-version'], check=True, capture_output=True, timeout=10,
                    creationflags=subprocess.CREATE_NO_WINDOW)
     from app_version import VERSION, DISPLAY_NAME, version_tuple
-    from build_gallery_tool import build_tool
-    gallery, gallery_source = build_tool(output)
+    if not release:
+        from build_gallery_tool import local_engine
+        gallery_data = local_engine(staging, ';')
+    else:
+        # Personal builds use gallery-dl from this project's environment instead of
+        # bundling it; the bundled engine is subject to the release license review.
+        from build_gallery_tool import build_tool
+        gallery, gallery_source = build_tool(output)
+        gallery_data = ['--add-binary', str(gallery) + ';bin',
+                        '--add-data', str(gallery_source) + ';third-party/gallery-dl']
     from native_materials import stage_materials, verify_candidate
-    native_source = stage_materials(staging / 'native-materials', 'windows-x64')
+    release_data = []
+    if release:
+        native_source = stage_materials(staging / 'native-materials', 'windows-x64')
+        release_data = ['--add-data', str(ffmpeg_source) + ';third-party/ffmpeg/source',
+                        '--add-data', str(ffmpeg_input.parent / 'manifest.json') + ';third-party/ffmpeg',
+                        '--add-data', str(native_source) + ';third-party/native']
     version = staging / 'version.txt'
     numeric = repr((*version_tuple(VERSION), 0))
     version.write_text("VSVersionInfo(ffi=FixedFileInfo(filevers=" + numeric + ", prodvers=" + numeric +
@@ -78,11 +99,8 @@ def build():
         '--distpath', str(output), '--workpath', str(output / 'work'), '--specpath', str(output),
         '--add-data', str(PROJECT / 'assets') + ';assets', '--add-data', str(PROJECT / 'ui') + ';ui',
         *ffmpeg_arguments,
-        '--add-binary', str(gallery) + ';bin', '--version-file', str(version),
-        '--add-data', str(gallery_source) + ';third-party/gallery-dl',
-        '--add-data', str(ffmpeg_source) + ';third-party/ffmpeg/source',
-        '--add-data', str(ffmpeg_input.parent / 'manifest.json') + ';third-party/ffmpeg',
-        '--add-data', str(native_source) + ';third-party/native',
+        *gallery_data, '--version-file', str(version),
+        *release_data,
         '--collect-all', 'yt_dlp', '--collect-all', 'yt_dlp_ejs', '--collect-all', 'curl_cffi',
         '--collect-all', 'certifi', '--collect-all', 'webview', '--collect-all', 'pythonnet',
         '--collect-all', 'clr_loader', '--hidden-import', 'webview.platforms.winforms',
@@ -95,7 +113,10 @@ def build():
     bundle = output / DISPLAY_NAME
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         shutil.copy2(PROJECT / name, bundle / name)
-    verify_candidate(bundle, native_source, output / 'native-final.json')
+    if release:
+        verify_candidate(bundle, native_source, output / 'native-final.json')
+    else:
+        (bundle / 'LOCAL-BUILD.txt').write_text(LOCAL_BUILD_NOTICE, encoding='utf-8')
     verify_media(bundle / '_internal/bin/ffmpeg.exe', 'windows-x64')
     from update_installer import write_marker
     from app_uninstall import write_inventory

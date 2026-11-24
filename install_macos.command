@@ -13,5 +13,6 @@ fi
 "$VENV_PYTHON" -m pip install --upgrade pip
 "$VENV_PYTHON" -m pip install --upgrade -r requirements.txt
 require_environment
+"$VENV_PYTHON" "$PROJECT_DIR/environment_check.py" --record
 chmod +x start_macos.command build_macos.command install_macos.command update_macos.command
 printf '\nBuild environment ready.\n'

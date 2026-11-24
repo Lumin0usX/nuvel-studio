@@ -165,6 +165,34 @@ def selected_bundle(target):
     return validate_bundle(Path(directory).expanduser().resolve(), target)
 
 
+def release_build():
+    """Release archives need reviewed LGPL evidence. Without it, a builder makes
+    a personal app for this computer only; nothing is archived for distribution."""
+    return bool(os.environ.get('CI') or os.environ.get('NUVEL_FFMPEG_BUNDLE'))
+
+
+def stage_local_runtime(destination, separator, target):
+    """Stage the FFmpeg that pip installed on this computer for a personal build.
+
+    imageio-ffmpeg's binary is GPL. Using it privately is fine; this build is
+    never archived or published, and the app carries a do-not-redistribute notice.
+    """
+    import imageio_ffmpeg
+    destination = Path(destination)
+    destination.mkdir(parents=True)
+    executable = destination / ('ffmpeg.exe' if target == 'windows-x64' else 'ffmpeg')
+    shutil.copy2(imageio_ffmpeg.get_ffmpeg_exe(), executable)
+    executable.chmod(executable.stat().st_mode | 0o111)
+    verify_media(executable, target)
+    return ['--add-binary', str(executable) + separator + 'bin']
+
+
+LOCAL_BUILD_NOTICE = ('This NÜVEL Studio app was built on this computer for personal use.\n'
+                      'It contains the GPL FFmpeg installed by pip (imageio-ffmpeg).\n'
+                      'Do not redistribute it; release packages use a reviewed LGPL FFmpeg instead.\n'
+                      'See legal/FFMPEG-LGPL.md in the source project.\n')
+
+
 def stage_runtime(executable, destination, separator):
     """Preserve reviewed shared libraries/resources, not just the main CLI.
 

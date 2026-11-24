@@ -3,6 +3,11 @@ __pycache__/
 *.py[cod]
 .venv*/
 venv/
+# One-click launcher state and the private Python they may download
+/.nuvel-requirements
+/.python-macos/
+# Local design-tool settings
+/.impeccable/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

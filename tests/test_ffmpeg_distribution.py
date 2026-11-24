@@ -2,6 +2,9 @@
 # Copyright © 2026 Lumin0usX
 
 import json
+import os
+import platform
+import sys
 import io
 import struct
 import tarfile
@@ -11,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from dependency_audit import digest
-from ffmpeg_distribution import selected_bundle, validate_bundle, stage_runtime
+from ffmpeg_distribution import selected_bundle, validate_bundle, stage_runtime, release_build, stage_local_runtime
 from mp4_compatibility import h264_encoder_options
 from media_quality import media_options
 
@@ -165,6 +168,23 @@ class FFmpegDistributionTests(unittest.TestCase):
     def test_unconfigured_builder_never_falls_back_to_imageio_gpl(self):
         with patch.dict('os.environ', {}, clear=True), self.assertRaisesRegex(RuntimeError, 'NUVEL_FFMPEG_BUNDLE'):
             selected_bundle('macos-arm64')
+
+    def test_release_mode_requires_ci_or_reviewed_bundle(self):
+        for environment, expected in [({}, False), ({'CI': 'true'}, True), ({'NUVEL_FFMPEG_BUNDLE': '/bundle'}, True),
+                                      ({'CI': '', 'NUVEL_FFMPEG_BUNDLE': ''}, False)]:
+            with self.subTest(environment=environment), patch.dict('os.environ', environment, clear=True):
+                self.assertIs(release_build(), expected)
+
+    @unittest.skipUnless(sys.platform == 'darwin' and platform.machine() == 'arm64', 'native macOS FFmpeg check')
+    def test_personal_build_stages_and_verifies_this_computers_ffmpeg(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / 'runtime'
+            arguments = stage_local_runtime(destination, ':', 'macos-arm64')
+            executable = destination / 'ffmpeg'
+            self.assertEqual(arguments, ['--add-binary', str(executable) + ':bin'])
+            self.assertTrue(os.access(executable, os.X_OK))
+            with self.assertRaises(FileExistsError):
+                stage_local_runtime(destination, ':', 'macos-arm64')
 
     def test_frozen_or_explicit_lgpl_engine_uses_system_encoder_without_x264(self):
         with patch.dict('os.environ', {}, clear=True), patch('mp4_compatibility.sys.frozen', True, create=True):
