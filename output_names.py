@@ -6,6 +6,8 @@ import ctypes
 import os
 from pathlib import Path
 import re
+import secrets
+import string
 import sys
 import time
 import unicodedata
@@ -39,7 +41,8 @@ def validate_output_name(value=''):
 
 # 'custom' uses the literal name typed by the person; every other preset is
 # generated, and save_named_file() keeps each result unique in the folder.
-NAME_PRESETS = ('source', 'title', 'title_date', 'platform_date', 'date_time', 'custom')
+NAME_PRESETS = ('source', 'title', 'title_date', 'platform_date', 'date_time', 'random', 'custom')
+RANDOM_ALPHABET = string.ascii_letters + string.digits
 INVALID_PRESET = 'Choose a naming preset from the list.'
 FILE_HIDDEN = 0x2  # FILE_ATTRIBUTE_HIDDEN
 
@@ -56,6 +59,14 @@ def preset_stem(preset, title, platform, moment, source):
     date, clock = time.strftime('%Y-%m-%d', moment), time.strftime('%H-%M-%S', moment)
     return dict(source=source, title=title, title_date=f'{title} {date}',
                 platform_date=f'{platform} {date} {clock}', date_time=f'{date} {clock}')[preset]
+
+
+def random_stem():
+    """An HWID-style name such as aZ3k-Q9xT-2bLm-7Rp0, drawn per file.
+
+    Case-insensitive filesystems can still treat two IDs as equal, so
+    save_named_file()'s exclusive creation remains the uniqueness guarantee."""
+    return '-'.join(''.join(secrets.choice(RANDOM_ALPHABET) for _ in range(4)) for _ in range(4))
 
 
 def hide_staging(path):

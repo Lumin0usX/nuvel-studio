@@ -21,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 from image_quality import resize_image
 from download_engine import COOKIE_READ_HINT, IMAGE_MODULES, PLATFORM_DOMAINS, platform_label
-from output_names import validate_output_name, validate_name_preset, preset_stem, hide_staging, save_named_file
+from output_names import validate_output_name, validate_name_preset, preset_stem, random_stem, hide_staging, save_named_file
 from diagnostics import SafeLogger, safe_diagnostic
 from secure_http import verified_context
 
@@ -124,6 +124,8 @@ def image_stem(stem, url, name_preset, moment, output_name='', number=0, total=1
     """Name one saved image; albums number generated and custom names in download order."""
     if name_preset == 'source':
         return stem
+    if name_preset == 'random':
+        return random_stem()  # Each image gets its own ID; no album number is needed.
     base = output_name if name_preset == 'custom' else preset_stem(name_preset, stem, platform_label(url), moment, stem)
     return base + (f'-{number:03d}' if total > 1 else '')
 

@@ -9,10 +9,10 @@ const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
 const storageKey = 'nuvel-obsidian-preferences-v1';
 const settings = {folder: '', cookies: 'none', cookie_path: '', name_preset: 'source'};
-const namePresets = ['source', 'title', 'title_date', 'platform_date', 'date_time', 'custom'];
+const namePresets = ['source', 'title', 'title_date', 'platform_date', 'date_time', 'random', 'custom'];
 const namePresetHints = {source: 'Keeps the name from the source.', title: 'Uses the media title without the source ID.',
   title_date: "Adds today's date after the media title.", platform_date: 'Names the file by platform with the download date and time.',
-  date_time: 'Names the file by download date and time.', custom: 'Leave blank to use the source name. No extension needed.'};
+  date_time: 'Names the file by download date and time.', random: 'Names each file with a random ID such as aZ3k-Q9xT-2bLm-7Rp0.', custom: 'Leave blank to use the source name. No extension needed.'};
 const appearance = {sidebar: 'auto', reducedMotion: false, density: 'comfortable', language: 'th', theme: 'dark', visualStyle: 'obsidian', glassOpacity: 72, fonts: window.StudioFonts.clean()};
 const qualities = {video: 'best', audio: 'best', image: 'best'};
 const qualityChoices = {
@@ -179,7 +179,7 @@ function renderNaming() {
   const preset = settings.name_preset;
   $('name-preset').value = preset; $('output-name').hidden = preset !== 'custom';
   $('output-name-hint').textContent = t(namePresetHints[preset]) + ' ' + t('Existing files are kept; repeated names get a number.') +
-    (mode() === 'image' && preset !== 'source' ? ' ' + t('Albums add a number to each image.') : '');
+    (mode() === 'image' && !['source', 'random'].includes(preset) ? ' ' + t('Albums add a number to each image.') : '');
 }
 $('name-preset').addEventListener('change', async () => {
   settings.name_preset = $('name-preset').value; renderNaming();

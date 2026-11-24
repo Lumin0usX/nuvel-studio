@@ -102,7 +102,7 @@ class PreferencesTests(unittest.TestCase):
             path = Path(folder, 'prefs.json')
             path.write_text(json.dumps(values))
             self.assertEqual(load_preferences()['namePreset'], 'source')
-            for preset in ('title', 'date_time', 'custom', 'source'):
+            for preset in ('title', 'date_time', 'random', 'custom', 'source'):
                 saved = save_preferences(dict(values, namePreset=preset))
                 self.assertEqual(load_preferences(), saved)
                 self.assertEqual(saved['namePreset'], preset)

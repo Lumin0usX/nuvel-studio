@@ -12,8 +12,9 @@ from unittest.mock import Mock, patch
 
 from glass_app import StudioAPI
 import image_download as images
-from output_names import (validate_output_name, validate_name_preset, preset_stem, hide_staging,
+from output_names import (validate_output_name, validate_name_preset, preset_stem, random_stem, hide_staging,
                           save_named_file, NAME_PRESETS)
+import re
 from download_engine import platform_label
 import os
 import sys
@@ -85,11 +86,21 @@ class NamePresetTests(unittest.TestCase):
             with self.subTest(preset=preset), self.assertRaises(ValueError):
                 validate_name_preset(preset)
         filled = {preset: preset_stem(preset, 'ทริป', 'YouTube', self.MOMENT, 'ทริป [Youtube-1]')
-                  for preset in NAME_PRESETS if preset != 'custom'}
+                  for preset in NAME_PRESETS if preset not in ('custom', 'random')}
         self.assertEqual(filled, dict(source='ทริป [Youtube-1]', title='ทริป', title_date='ทริป 2026-11-24',
                                       platform_date='YouTube 2026-11-24 18-30-05', date_time='2026-11-24 18-30-05'))
         for stem in filled.values():
             self.assertEqual(validate_output_name(stem), stem)
+
+    def test_random_ids_are_hwid_style_and_distinct(self):
+        ids = [random_stem() for _ in range(2000)]
+        for value in ids:
+            self.assertRegex(value, r'^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}$')
+            self.assertEqual(validate_output_name(value), value)
+        self.assertEqual(len(set(ids)), len(ids))
+        characters = ''.join(ids)
+        for pattern in ('[a-z]', '[A-Z]', '[0-9]'):
+            self.assertRegex(characters, pattern)
 
     def test_platform_labels_are_path_safe_names(self):
         for url, label in [('https://www.youtube.com/watch?v=1', 'YouTube'), ('https://youtu.be/1', 'YouTube'),
@@ -142,6 +153,7 @@ class NamedDownloadTests(unittest.TestCase):
     def test_api_normalizes_presets_for_every_mode(self):
         with tempfile.TemporaryDirectory() as folder:
             cases = [(dict(name_preset='date_time', output_name='ignored'), ('', 'date_time')),
+                     (dict(name_preset='random', output_name='ignored'), ('', 'random')),
                      (dict(name_preset='custom', output_name=' ทริป '), ('ทริป', 'custom')),
                      (dict(name_preset='custom', output_name=' '), ('', 'source')),
                      (dict(output_name='Legacy client'), ('Legacy client', 'custom')),
@@ -189,8 +201,16 @@ class NamedDownloadTests(unittest.TestCase):
                     self.assertEqual(state['phase'], 'done', state['error'])
                     self.assertEqual(state['history'][0]['title'], name)
                     expected.append(name)
-            self.assertEqual(sorted(path.name for path in output.iterdir()), sorted(expected))
+                for _ in range(2):
+                    self.api._download(source.as_uri(), str(output), 'audio', 'none', '', '128', name_preset='random')
+                    state = self.api.snapshot()
+                    self.assertEqual(state['phase'], 'done', state['error'])
+                    self.assertRegex(state['history'][0]['title'], r'^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}\.mp3$')
+            randoms = [path.name for path in output.iterdir() if path.name not in expected]
+            self.assertEqual(len(randoms), 2)
+            self.assertNotEqual(randoms[0], randoms[1])
             self.assertTrue(all(path.is_file() and path.stat().st_size for path in output.iterdir()))
+            self.assertFalse([path for path in output.iterdir() if path.is_dir()])
 
     def test_media_uses_literal_name_after_conversion_and_preserves_same_named_video(self):
         import yt_dlp
@@ -331,6 +351,14 @@ class NamedDownloadTests(unittest.TestCase):
                 '2026-11-24 18-30-05.png', 'Instagram 2026-11-24 18-30-05-001.jpg', 'Instagram 2026-11-24 18-30-05-002.png',
                 'a 2026-11-24-002.png', 'z 2026-11-24-001.jpg'])
             self.assertTrue(all(p.is_file() for p in output.iterdir()))
+            before = set(output.iterdir())
+            with patch.object(images, 'gallery_command', return_value=[runtime.executable, str(script)]):
+                images.download_images('https://instagram.com/p/example', str(output), threading.Event(), Mock(), name_preset='random')
+            randoms = sorted(p.name for p in set(output.iterdir()) - before)
+            self.assertEqual(len(randoms), 2)
+            self.assertEqual(sorted(Path(name).suffix for name in randoms), ['.jpg', '.png'])
+            for name in randoms:
+                self.assertRegex(Path(name).stem, r'^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}$')
             with self.assertRaisesRegex(ValueError, 'naming preset'):
                 images.download_images('https://example.org/photo.jpg', str(output), threading.Event(), Mock(), name_preset='bad')
 

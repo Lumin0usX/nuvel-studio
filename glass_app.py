@@ -24,7 +24,7 @@ from media_quality import validate_quality, quality_label, media_options, add_vi
 from ui_preferences import load_preferences, save_preferences
 from app_updates import AppUpdates
 from app_version import DISPLAY_NAME
-from output_names import validate_output_name, validate_name_preset, preset_stem, hide_staging, save_named_file
+from output_names import validate_output_name, validate_name_preset, preset_stem, random_stem, hide_staging, save_named_file
 from x_recovery import recover_x_video, tweet_parts
 from diagnostics import SafeLogger, safe_diagnostic
 
@@ -291,8 +291,10 @@ class StudioAPI:
             named_files = []
             moment, platform = time.localtime(), platform_label(url)
             def name_template(title, source):
-                # A custom name is applied literally when publishing, never as a template.
-                return '%(id).100B' if name_preset == 'custom' else preset_stem(name_preset, title, platform, moment, source)
+                # Custom and random names are applied when publishing, never as a template.
+                if name_preset in ('custom', 'random'):
+                    return '%(id).100B'
+                return preset_stem(name_preset, title, platform, moment, source)
             def template_literal(text):
                 text = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', '_', text).encode('utf-8')[:150].decode('utf-8', errors='ignore')
                 return text.strip(' .').replace('%', '%%') or 'video'
@@ -305,7 +307,8 @@ class StudioAPI:
                     path = Path(filename)
                     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(Path(work_folder).resolve()):
                         raise RuntimeError('The download did not return a valid output file.')
-                    named_files.append(save_named_file(path, folder, output_name or path.stem, check_cancel))
+                    stem = output_name or (random_stem() if name_preset == 'random' else path.stem)
+                    named_files.append(save_named_file(path, folder, stem, check_cancel))
                 # A numbered folder per result keeps equal generated names distinct
                 # until publishing for extractors returning multiple videos.
                 template = os.path.join('%(autonumber)06d', name_template(
