@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Lumin0usX
+
+$ErrorActionPreference = 'Stop'
+$AppName = "N$([char]0x00DC)VEL Studio.exe"
+if ($env:OS -ne 'Windows_NT') { throw 'Run this builder on Windows.' }
+$Project = $PSScriptRoot
+$Build = Join-Path $Project 'build/rust-studio'
+Push-Location $Project
+try {
+    cargo build --locked --release --features desktop --target-dir $Build
+    if ($LASTEXITCODE -ne 0) { throw 'The Rust build failed.' }
+    $Id = [Guid]::NewGuid().ToString('N').Substring(0, 8)
+    $Output = Join-Path $Project "dist/rust-windows-$Id"
+    $null = New-Item -ItemType Directory -Path $Output
+    Copy-Item -LiteralPath (Join-Path $Build 'release/nuvel-studio.exe') -Destination (Join-Path $Output $AppName)
+    Copy-Item -Recurse -LiteralPath (Join-Path $Project 'ui') -Destination (Join-Path $Output 'ui')
+    $SourceBinary = Join-Path $Build 'release/nuvel-studio.exe'
+    Start-Process -FilePath $SourceBinary -ArgumentList '--seal-install', ('"' + $Output + '"') -Wait -PassThru |
+        ForEach-Object { if ($_.ExitCode -ne 0) { throw 'The installation inventory could not be created.' } }
+    $App = Join-Path $Output $AppName
+    Start-Process -FilePath $App -ArgumentList '--verify-install' -Wait -PassThru |
+        ForEach-Object { if ($_.ExitCode -ne 0) { throw 'The Rust package failed its inventory check.' } }
+    Write-Output "Local app: $App"
+} finally {
+    Pop-Location
+}

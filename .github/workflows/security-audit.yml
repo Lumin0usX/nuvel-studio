@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright © 2026 Lumin0usX
-
 name: Local repository credential audit
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python repository_audit.py --fail-on-secrets --output audit-report.json
-      # No report upload: even redacted locations/identifiers stay out of artifacts.
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo run --locked --release -- --audit-repository . --strict --output audit-report.json
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
+      # Audit data stays on the runner. This workflow never uploads artifacts.

@@ -198,7 +198,7 @@ function updateButtons() {
   $('analyze').disabled = !connected || !valid || $('analyze').dataset.loading === 'true';
   $('analyze').title = !valid ? t('Paste a valid link to analyze it.') : !connected ? t('ยังไม่เชื่อมต่อ') : '';
   $('download').title = !valid ? t('Paste a valid link to download.') : !connected ? t('ยังไม่เชื่อมต่อ') : '';
-  $('open-uninstall').disabled = !connected || !window.pywebview?.api || busy ||
+  $('open-uninstall').disabled = !connected || !(appUpdate.uninstall_supported ?? Boolean(window.pywebview?.api)) || busy ||
     ['checking','downloading','verifying','installing'].includes(appUpdate.phase);
 }
 function updateSource() {
@@ -707,13 +707,14 @@ function renderAppUpdate() {
     ready: 'Update ready. Your app will restart; downloaded media and preferences are preserved.',
     installing: 'Closing the app to install the update…', error: 'Update not completed.'
   };
-  $('update-status').textContent = t(messages[phase] || messages.idle) +
+  const updatesSupported = appUpdate.update_supported !== false;
+  $('update-status').textContent = t(updatesSupported ? (messages[phase] || messages.idle) : updateMessages.source_build) +
     (appUpdate.latest && ['available','downloading','verifying','ready'].includes(phase) ? ' · v' + appUpdate.latest : '');
   $('update-error').textContent = appUpdate.error ? t(updateMessages[appUpdate.error] || updateMessages.update_failed) : '';
   $('update-error').hidden = !appUpdate.error;
   $('update-source-note').hidden = appUpdate.packaged || !appUpdate.current;
   $('update-session-note').hidden = !appUpdate.session_only;
-  $('check-update').disabled = working || phase === 'ready' || !connected;
+  $('check-update').disabled = !updatesSupported || working || phase === 'ready' || !connected;
   $('download-update').hidden = phase !== 'available';
   $('download-update').disabled = !appUpdate.packaged;
   $('download-update').title = appUpdate.packaged ? '' : t(updateMessages.source_build);
@@ -723,7 +724,7 @@ function renderAppUpdate() {
   $('update-progress').hidden = !['downloading','verifying'].includes(phase);
   if (phase === 'verifying') $('update-progress').removeAttribute('value');
   else $('update-progress').value = appUpdate.percent || 0;
-  for (const id of ['connect-updates','forget-update-token']) $(id).disabled = working || phase === 'ready';
+  for (const id of ['connect-updates','forget-update-token']) $(id).disabled = !updatesSupported || working || phase === 'ready';
   $('update-release').hidden = !appUpdate.notes;
   $('update-release-notes').textContent = appUpdate.notes || '';
   if (appUpdate.error === 'access_required') $('update-access').open = true;
