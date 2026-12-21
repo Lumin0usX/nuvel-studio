@@ -8,15 +8,18 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use tokio_util::sync::CancellationToken;
+use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 const MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "webm", "mov", "m4v", "avi", "mp3", "m4a", "aac", "opus", "ogg", "wav", "flac",
-    "aiff", "jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "tiff",
+    "aiff", "jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "tif", "tiff", "heic", "heif",
+    "jxl", "ico",
 ];
 
 pub fn literal_name(name: &str) -> Result<String> {
-    let mut name = name.trim();
+    let normalized: String = name.trim().nfc().collect();
+    let mut name = normalized.as_str();
     if name.is_empty() {
         return Ok(String::new());
     }
@@ -95,8 +98,20 @@ pub fn output_stem(
         "platform_date" => format!("{platform} {}", now.strftime("%F %H-%M-%S")),
         "date_time" => now.strftime("%F %H-%M-%S").to_string(),
         "random" => {
-            let id = Uuid::new_v4().simple().to_string();
-            format!("{}-{}-{}", &id[..4], &id[4..8], &id[8..12])
+            let alphabet = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            let mut value = Uuid::new_v4().as_u128();
+            (0..4)
+                .map(|_| {
+                    (0..4)
+                        .map(|_| {
+                            let character = alphabet[(value % 62) as usize] as char;
+                            value /= 62;
+                            character
+                        })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("-")
         }
         _ => source.into(),
     }
@@ -265,4 +280,29 @@ pub fn save_preferences(path: &Path, data: &Value) -> Result<()> {
     serde_json::to_writer(&mut file, data)?;
     file.persist(path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn random_names_keep_the_legacy_four_group_shape() {
+        for _ in 0..20 {
+            let name = output_stem("random", "", "", "", "media");
+            let groups: Vec<_> = name.split('-').collect();
+            assert_eq!(groups.len(), 4);
+            assert!(groups
+                .iter()
+                .all(|group| group.len() == 4
+                    && group.bytes().all(|byte| byte.is_ascii_alphanumeric())));
+        }
+    }
+
+    #[test]
+    fn literal_names_normalize_unicode_and_strip_image_extensions() {
+        assert_eq!(literal_name("photo.heif").unwrap(), "photo");
+        assert_eq!(literal_name("Cafe\u{301}.png").unwrap(), "Café");
+        assert!(literal_name("../photo").is_err());
+        assert!(literal_name("CON.heif").is_err());
+    }
 }

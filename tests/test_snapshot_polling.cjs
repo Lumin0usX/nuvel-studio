@@ -15,7 +15,7 @@ const context = vm.createContext({
   imageEngine: {available: false, modules: []}, engineVersion: '', appUpdate: {},
   activePhases: new Set(['downloading', 'processing']),
   $: id => nodes[id], t: value => value, toast() {},
-  api: async (...args) => {calls.push(args); if (fail) throw new Error('disconnected'); return response;},
+  api: async (...args) => {calls.push(args); if (fail) throw new Error('disconnected'); return args[0] === 'translations' ? {language:args[1]} : response;},
   renderPlatforms: value => catalogs.push(value),
   renderEngineVersion() {}, renderAppUpdate() {}, renderFontSettings() {},
   updateButtons() {}, renderLists() {}, renderDock() {}
@@ -52,5 +52,19 @@ const poll = () => vm.runInContext('poll()', context);
   response = {phase: 'idle', history: [], platforms: [], version: 'legacy-engine'};
   await poll(); assert.equal(context.catalogRevision, null);
   assert.equal(context.engineVersion, 'legacy-engine');
+  // Initial rendering must wait for the saved device language from Rust.
+  context.ready = false; context.appearance = {language:'en'};
+  context.window = {StudioI18n:{load:async (language,request) => {
+    const catalog = await request('translations',language);
+    assert.equal(catalog.language,'ja'); return true;
+  }}};
+  let initialized;
+  context.render = state => {initialized = state; context.ready = true;};
+  response = {phase:'idle',preferences:{language:'ja'}};
+  await poll();
+  assert.deepEqual(calls.slice(-2), [['snapshot',null],['translations','ja']]);
+  assert.equal(initialized.preferences.language,'ja');
+  const count = calls.length; await poll();
+  assert.equal(calls.length,count+1,'Progress polling must not retransmit the translation catalog');
   console.log('Snapshot polling passed: async scan, compact progress, retained catalog, reconnect and legacy response');
 })().catch(error => {console.error(error); process.exitCode = 1;});

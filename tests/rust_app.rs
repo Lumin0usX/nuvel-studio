@@ -19,6 +19,60 @@ struct Api {
     token: String,
 }
 
+fn engine_fixture(work: &Path) -> std::path::PathBuf {
+    let engines = work.join("engines");
+    std::fs::create_dir(&engines).unwrap();
+    let suffix = if cfg!(windows) { ".exe" } else { "" };
+    let binary = engines.join(format!("gallery-dl{suffix}"));
+    let status =
+        std::process::Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .args(["--edition=2021"])
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/engine.rs"))
+            .arg("-o")
+            .arg(&binary)
+            .status()
+            .unwrap();
+    assert!(status.success());
+    for name in ["ffmpeg", "yt-dlp"] {
+        std::fs::copy(&binary, engines.join(format!("{name}{suffix}"))).unwrap();
+    }
+    engines
+}
+
+async fn launch(work: &Path, engines: &Path, behavior: &str) -> (tokio::process::Child, Api) {
+    let image = work.join("image.png");
+    tokio::fs::write(&image, include_bytes!("../ui/brand/favicon-32.png"))
+        .await
+        .unwrap();
+    let mut studio = Command::new(env!("CARGO_BIN_EXE_nuvel-studio"))
+        .arg("--no-open")
+        .env("NUVEL_PREFERENCES", work.join("preferences.json"))
+        .env("NUVEL_ENGINE_DIR", engines)
+        .env("NUVEL_FIXTURE_IMAGE", image)
+        .env("NUVEL_FIXTURE_BEHAVIOR", behavior)
+        .env("NUVEL_FIXTURE_READY", work.join("engine-ready"))
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(studio.stdout.take().unwrap()).lines();
+    let address = tokio::time::timeout(Duration::from_secs(4), stdout.next_line())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let (origin, token) = address.split_once("/#").unwrap();
+    let api = Api {
+        client: Client::builder()
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap(),
+        origin: origin.into(),
+        token: token.into(),
+    };
+    (studio, api)
+}
+
 impl Api {
     async fn call(&self, method: &str, args: Value) -> Value {
         let response = self
@@ -103,28 +157,9 @@ async fn standalone_rust_application_downloads_cancels_and_saves_preferences() {
     let source = format!("http://{}", listener.local_addr().unwrap());
     let source_task = tokio::spawn(async move { axum::serve(listener, sources).await.unwrap() });
 
-    let mut studio = Command::new(env!("CARGO_BIN_EXE_nuvel-studio"))
-        .arg("--no-open")
-        .env("NUVEL_PREFERENCES", &preferences)
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut stdout = BufReader::new(studio.stdout.take().unwrap()).lines();
-    let address = tokio::time::timeout(Duration::from_secs(4), stdout.next_line())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    let (origin, token) = address.split_once("/#").unwrap();
-    let api = Api {
-        client: Client::builder()
-            .timeout(Duration::from_secs(6))
-            .build()
-            .unwrap(),
-        origin: origin.into(),
-        token: token.into(),
-    };
+    let engines = engine_fixture(work.path());
+    let (mut studio, api) = launch(work.path(), &engines, "").await;
+    let origin = api.origin.as_str();
 
     let html = api
         .client
@@ -138,6 +173,22 @@ async fn standalone_rust_application_downloads_cancels_and_saves_preferences() {
         .await
         .unwrap();
     assert!(html.contains("<title>NÜVEL Studio</title>"));
+    for (language, settings) in [
+        ("en", "Settings"),
+        ("th", "การตั้งค่า"),
+        ("ja", "設定"),
+        ("zh-CN", "设置"),
+    ] {
+        let catalog = api.call("translations", json!([language])).await;
+        assert_eq!(catalog["language"], language);
+        assert_eq!(catalog["messages"]["Settings"], settings);
+        assert!(catalog.get("catalogs").is_none());
+    }
+    assert!(api
+        .call("translations", json!(["../en"]))
+        .await
+        .get("error")
+        .is_some());
     assert_eq!(
         api.client
             .post(format!("{origin}/api/snapshot"))
@@ -223,4 +274,179 @@ async fn standalone_rust_application_downloads_cancels_and_saves_preferences() {
     assert!(saved.get("cookies").is_none());
     studio.kill().await.unwrap();
     source_task.abort();
+}
+
+#[tokio::test]
+async fn completed_album_images_survive_engine_failure_cancellation_and_resize_failure() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    for behavior in ["partial-error", "cancel", "resize-error"] {
+        let run = work.path().join(behavior);
+        tokio::fs::create_dir(&run).await.unwrap();
+        let destination = run.join("downloads");
+        tokio::fs::create_dir(&destination).await.unwrap();
+        let original = include_bytes!("../ui/brand/favicon-32.png");
+        tokio::fs::write(destination.join("finished.png"), b"existing file")
+            .await
+            .unwrap();
+        let cookies = run.join("private-source.txt");
+        let jar = b"# Netscape HTTP Cookie File\n.instagram.com\tTRUE\t/\tTRUE\t0\tsession\tsynthetic-only\n";
+        tokio::fs::write(&cookies, jar).await.unwrap();
+        let (mut studio, api) = launch(&run, &engines, behavior).await;
+        let result = api.call("start_download",json!([{"url":"https://www.instagram.com/p/fixture","folder":destination,"mode":"image","quality":if behavior=="resize-error" {"640"} else {"best"},"cookies":"file","cookie_path":cookies}])).await;
+        assert_eq!(result, json!({"ok":true}));
+        if behavior == "cancel" {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while api.call("snapshot", json!([])).await["image_count"]
+                .as_u64()
+                .unwrap_or(0)
+                < 1
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "fixture produced no completed image"
+                );
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            api.call("cancel_download", json!([])).await;
+        }
+        let result = api.wait_for(&["error", "cancelled", "done"]).await;
+        assert_eq!(
+            result["phase"],
+            if behavior == "cancel" {
+                "cancelled"
+            } else {
+                "error"
+            },
+            "{result}"
+        );
+        assert_eq!(result["image_count"], 1, "{result}");
+        assert_eq!(result["retained_count"], 1, "{result}");
+        assert_eq!(
+            tokio::fs::read(destination.join("finished (1).png"))
+                .await
+                .unwrap(),
+            original
+        );
+        assert_eq!(
+            tokio::fs::read(destination.join("finished.png"))
+                .await
+                .unwrap(),
+            b"existing file"
+        );
+        assert_eq!(tokio::fs::read(&cookies).await.unwrap(), jar);
+        assert_eq!(std::fs::read_dir(&destination).unwrap().count(), 2);
+        studio.kill().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn direct_images_use_scoped_cookies_and_export_browser_cookies_without_a_site_request() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    let destination = work.path().join("downloads");
+    tokio::fs::create_dir(&destination).await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let location = format!("http://localhost:{}/target.png", address.port());
+    let sources = Router::new()
+        .route(
+            "/image",
+            get(|headers: axum::http::HeaderMap| async move {
+                assert_eq!(headers.get(header::COOKIE).unwrap(), "session=synthetic");
+                include_bytes!("../ui/brand/favicon-32.png").to_vec()
+            }),
+        )
+        .route(
+            "/redirect.png",
+            get(move |headers: axum::http::HeaderMap| {
+                let location = location.clone();
+                async move {
+                    assert_eq!(headers.get(header::COOKIE).unwrap(), "source=synthetic");
+                    axum::response::Redirect::temporary(&location)
+                }
+            }),
+        )
+        .route(
+            "/target.png",
+            get(|headers: axum::http::HeaderMap| async move {
+                assert!(
+                    headers.get(header::COOKIE).is_none(),
+                    "Unrelated redirect received cookies"
+                );
+                include_bytes!("../ui/brand/favicon-32.png").to_vec()
+            }),
+        );
+    let server = tokio::spawn(async move { axum::serve(listener, sources).await.unwrap() });
+    let (mut studio, api) = launch(work.path(), &engines, "").await;
+    assert_eq!(api.call("start_download",json!([{"url":format!("http://{address}/image"),"folder":destination,"mode":"image","cookies":"firefox"}])).await,json!({"ok":true}));
+    let result = api.wait_for(&["done", "error"]).await;
+    assert_eq!(result["phase"], "done", "{result}");
+    let cookies = work.path().join("private-source.txt");
+    let jar=b"# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\tsource\tsynthetic\nlocalhost\tFALSE\t/\tFALSE\t0\tunrelated\tsynthetic\n";
+    tokio::fs::write(&cookies, jar).await.unwrap();
+    assert_eq!(api.call("start_download",json!([{"url":format!("http://{address}/redirect.png"),"folder":destination,"mode":"image","cookies":"file","cookie_path":cookies}])).await,json!({"ok":true}));
+    let result = api.wait_for(&["done", "error"]).await;
+    assert_eq!(result["phase"], "done", "{result}");
+    assert_eq!(tokio::fs::read(&cookies).await.unwrap(), jar);
+    assert_eq!(std::fs::read_dir(&destination).unwrap().count(), 2);
+    studio.kill().await.unwrap();
+    server.abort();
+}
+
+#[tokio::test]
+async fn completed_video_and_audio_survive_engine_failure_and_cancellation() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    for mode in ["video", "audio"] {
+        for behavior in ["partial-error", "cancel"] {
+            let run = work.path().join(format!("{mode}-{behavior}"));
+            tokio::fs::create_dir(&run).await.unwrap();
+            let destination = run.join("downloads");
+            tokio::fs::create_dir(&destination).await.unwrap();
+            let extension = if mode == "video" { "mp4" } else { "m4a" };
+            let existing = destination.join(format!("finished.{extension}"));
+            tokio::fs::write(&existing, b"existing").await.unwrap();
+            let (mut studio, api) = launch(&run, &engines, behavior).await;
+            api.start(
+                "https://www.youtube.com/watch?v=fixture".into(),
+                &destination,
+                mode,
+            )
+            .await;
+            if behavior == "cancel" {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !run.join("engine-ready").is_file()
+                    || api.call("snapshot", json!([])).await["percent"].as_u64() != Some(100)
+                {
+                    assert!(
+                        Instant::now() < deadline,
+                        "fixture never completed its file"
+                    );
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                api.call("cancel_download", json!([])).await;
+            }
+            let result = api.wait_for(&["error", "cancelled", "done"]).await;
+            assert_eq!(
+                result["phase"],
+                if behavior == "cancel" {
+                    "cancelled"
+                } else {
+                    "error"
+                },
+                "{result}"
+            );
+            assert_eq!(result["retained_count"], 1, "{result}");
+            assert_eq!(tokio::fs::read(&existing).await.unwrap(), b"existing");
+            assert_eq!(
+                tokio::fs::read(destination.join(format!("finished (1).{extension}")))
+                    .await
+                    .unwrap(),
+                b"complete-media-fixture"
+            );
+            assert_eq!(std::fs::read_dir(&destination).unwrap().count(), 2);
+            studio.kill().await.unwrap();
+        }
+    }
 }

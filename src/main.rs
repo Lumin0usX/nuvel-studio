@@ -6,14 +6,22 @@
     windows_subsystem = "windows"
 )]
 
+mod animation;
 mod app;
 mod archive;
 mod assets;
 mod audit;
+mod cookies;
 mod credentials;
+mod diagnostics;
 mod engine;
+mod engines;
 mod files;
 mod install;
+mod io_limits;
+mod line_reader;
+mod localization;
+mod png_info;
 mod source_update;
 mod updates;
 mod web;
@@ -25,6 +33,14 @@ use tokio_util::sync::CancellationToken;
 fn main() -> Result<()> {
     let arguments: Vec<_> = std::env::args_os().collect();
     match arguments.get(1).and_then(|value| value.to_str()) {
+        Some("--stage-engines") => {
+            crate::engines::stage(&PathBuf::from(
+                arguments
+                    .get(2)
+                    .context("Specify an engine destination folder.")?,
+            ))?;
+            return Ok(());
+        }
         Some("--check-assets") | Some("--generate-fonts") => {
             let ui = arguments
                 .get(2)
@@ -52,7 +68,12 @@ fn main() -> Result<()> {
                 .get(2)
                 .map(PathBuf::from)
                 .context("Specify the source checkout.")?;
-            return source_update::update(&root, arguments.iter().any(|arg| arg == "--check"));
+            let check = arguments.iter().any(|arg| arg == "--check");
+            source_update::update(&root, check)?;
+            if !check && arguments.iter().any(|arg| arg == "--build") {
+                source_update::build(&root)?;
+            }
+            return Ok(());
         }
         Some("--uninstall") => {
             return install::Installed::current()

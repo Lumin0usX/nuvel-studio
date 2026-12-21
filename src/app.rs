@@ -7,7 +7,6 @@ use jiff::Zoned;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -17,6 +16,7 @@ pub struct Studio(Arc<Inner>);
 
 struct Inner {
     client: reqwest::Client,
+    translations: crate::localization::Catalogs,
     state: Mutex<State>,
     preferences_path: PathBuf,
     stop: CancellationToken,
@@ -52,10 +52,8 @@ impl Studio {
         let preferences = files::load_preferences(&preferences_path);
         let stop = CancellationToken::new();
         Ok(Self(Arc::new(Inner {
-            client: reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(10))
-                .read_timeout(Duration::from_secs(30))
-                .build()?,
+            client: engine::media_client()?,
+            translations: crate::localization::Catalogs::load(ui)?,
             state: Mutex::new(State {
                 job: json!({"phase":"idle","percent":0,"folder":preferences["folder"]}),
                 history: Vec::new(),
@@ -132,7 +130,7 @@ impl Studio {
         state.job = json!({
             "phase":"connecting","percent":0,"title":source,"detail":"กำลังอ่านข้อมูล","source":source,
             "folder":request.folder,"mode":request.mode.name(),"quality":request.quality,"quality_label":request.quality_label(),
-            "url":request.url,"history_id":"","image_count":0,"progress_known":false,"error":"","speed":"","eta":""
+            "url":request.url,"history_id":"","image_count":0,"retained_count":0,"progress_known":false,"error":"","speed":"","eta":""
         });
         let app = self.clone();
         let cancel = self.0.stop.child_token();
@@ -172,6 +170,11 @@ impl Studio {
         outcome: Result<Vec<PathBuf>>,
     ) {
         let mut state = self.0.state.lock().await;
+        let retained = outcome
+            .as_ref()
+            .err()
+            .and_then(|error| error.downcast_ref::<engine::SavedFiles>())
+            .map_or(0, |saved| saved.0.len());
         let delta = match outcome {
             Ok(paths) if !paths.is_empty() => {
                 let count = paths.len();
@@ -198,10 +201,22 @@ impl Studio {
                     "detail":"บันทึกไฟล์เรียบร้อยแล้ว","image_count":if request.mode == engine::Mode::Image { count } else { 0 }})
             }
             _ if cancel.is_cancelled() => {
-                json!({"phase":"cancelled","detail":"หยุดแล้ว · ไฟล์บางส่วนอาจยังอยู่ในโฟลเดอร์"})
+                json!({"phase":"cancelled","detail":"หยุดแล้ว","retained_count":retained,
+                    "image_count":if request.mode == engine::Mode::Image { retained } else { 0 }})
             }
             Err(error) => {
-                json!({"phase":"error","detail":"ดาวน์โหลดไม่สำเร็จ","error":error.to_string()})
+                let message = if error.is::<engine::SavedFiles>() {
+                    error
+                        .chain()
+                        .skip(1)
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(": ")
+                } else {
+                    format!("{error:#}")
+                };
+                json!({"phase":"error","detail":"ดาวน์โหลดไม่สำเร็จ","retained_count":retained,
+                    "image_count":if request.mode == engine::Mode::Image { retained } else { 0 },"error":message})
             }
             Ok(_) => json!({"phase":"error","error":"The media engine returned no files."}),
         };
@@ -229,6 +244,11 @@ impl Studio {
     pub async fn invoke(&self, method: &str, arguments: Vec<Value>) -> Result<Value> {
         let first = || arguments.first().unwrap_or(&Value::Null);
         match method {
+            "translations" => self.0.translations.payload(
+                first()
+                    .as_str()
+                    .context("Choose a supported interface language.")?,
+            ),
             "snapshot" => Ok(self.snapshot(first().as_str()).await),
             "start_download" => self.start_download(first().clone()).await,
             "cancel_download" => {
@@ -341,6 +361,7 @@ fn update_catalog(catalog: &mut Value, extractors: Option<&str>, modules: Option
             "medal" => "medaltv",
             "applepodcasts" => "apple:podcasts",
             "wikimediacommons" => "wikimedia.org",
+            "ninegag" => "9gag",
             _ => slug,
         };
         let video = if platform["audio_status"] == "unsupported" {
@@ -435,5 +456,17 @@ fn merge(target: &mut Value, update: &Value) {
                 .iter()
                 .map(|(key, value)| (key.clone(), value.clone())),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ninegag_uses_the_cli_extractor_name() {
+        let mut catalog = json!([{"slug":"ninegag","audio_status":"supported","video_status":"supported","image_status":"unsupported"}]);
+        update_catalog(&mut catalog, Some("9gag\n"), Some(&[]));
+        assert_eq!(catalog[0]["video_status"], "supported");
+        assert_eq!(catalog[0]["audio_status"], "supported");
     }
 }

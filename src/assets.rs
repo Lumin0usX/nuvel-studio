@@ -11,6 +11,7 @@ use std::path::Path;
 const GROUPS: [(&str, usize); 4] = [("en", 5), ("th", 5), ("ja", 3), ("zh-CN", 3)];
 
 pub fn check(ui: &Path, generate: bool) -> Result<()> {
+    crate::localization::Catalogs::load(ui)?;
     let root = ui.join("fonts");
     let catalog: Value = serde_json::from_slice(&fs::read(root.join("catalog.json"))?)?;
     ensure!(

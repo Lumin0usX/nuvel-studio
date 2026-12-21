@@ -28,6 +28,16 @@ redistribution requirements. Test with media you are authorized to download.
 Use the current stable Rust toolchain, Node 22 and the native prerequisites
 in the platform READMEs.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for module ownership and stable entry
+points. Keep download orchestration separate from transport, subprocesses and
+conversion, and installation layout separate from archives and maintenance.
+
+Interface translations are JSON data in `ui/locales/{en,th,ja,zh-CN}.json`.
+Keep message keys stable and preserve placeholders such as `{count}` in every
+locale. Rust validates all keys and placeholders at startup, asset checks and
+package verification. The UI requests one catalog through `translations` and
+only formats/displays messages; do not embed catalogs back into JavaScript.
+
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings

@@ -122,8 +122,7 @@ try {
   appearance.glassOpacity = window.StudioAppearance.normalizeOpacity(saved.glassOpacity);
   appearance.fonts = window.StudioFonts.clean(saved.fonts);
 } catch { /* Storage may be disabled by the embedded browser. */ }
-window.StudioI18n.setLanguage(appearance.language);
-window.StudioI18n.translateStatic();
+// Rust supplies the selected catalog on the first connection.
 function persistPreferences() {
   try { localStorage.setItem(storageKey, JSON.stringify({...appearance, folder: settings.folder, namePreset: settings.name_preset})); return true; }
   catch { return false; }
@@ -192,6 +191,7 @@ document.querySelectorAll('input[name="mode"]').forEach(input => input.addEventL
   window.StudioAppearance.syncSelections();
 }));
 function updateButtons() {
+  $('language').disabled = !connected || !ready;
   const valid = !!parseURL($('url').value.trim());
   $('download').disabled = !connected || busy || submitting || !valid;
   $('download').querySelector('span').textContent = submitting ? t('กำลังเริ่ม…') : busy ? t('กำลังดาวน์โหลด…') : t('ดาวน์โหลด') + modeNames[mode()];
@@ -384,7 +384,6 @@ async function checkActiveFont() {
   finally {fontLoading.delete(language); renderFontSettings();}
 }
 function applyLanguage() {
-  window.StudioI18n.setLanguage(appearance.language);
   window.StudioI18n.translateStatic();
   lastLists = ''; lastPlatforms = '';
   renderQuality(); renderLists(true); renderDock(); applyAppearance(); updateFolder();
@@ -413,12 +412,14 @@ $('font-family').addEventListener('change', async () => {
   finally {delete pendingFonts[language]; fontLoading.delete(language); renderFontSettings();}
 });
 $('language').addEventListener('change', async () => {
-  appearance.language = $('language').value; applyLanguage();
+  const requested = $('language').value;
   try {
+    if (!await window.StudioI18n.load(requested, api)) return;
+    appearance.language = window.StudioI18n.language; applyLanguage();
     const result = await saveDevicePreferences();
     $('settings-feedback').textContent = result.error ? translateBackend(result.error) : t('เปลี่ยนภาษาแล้ว');
     toast($('settings-feedback').textContent);
-  } catch (error) {toast(error.message);}
+  } catch (error) { $('language').value = appearance.language; toast(error.message); }
 });
 $('theme').addEventListener('change', async () => {
   appearance.theme = $('theme').value;
@@ -582,6 +583,7 @@ function transferRow(item, isCurrent = false, compact = false) {
   }
   if (isCurrent && phase === 'error' && !compact) body.append(node('p', 'transfer-error', translateBackend(item.error || item.detail)));
   if (isCurrent && ['processing','cancelled','cancelling'].includes(phase)) body.append(node('p', 'transfer-meta', translateBackend(item.detail || '')));
+  if (isCurrent && ['error','cancelled'].includes(phase) && item.retained_count > 0) body.append(node('p', 'transfer-meta', t('Saved {count} completed files in the destination folder.', {count: item.retained_count})));
   const right = node('div', 'transfer-right');
   const status = node('span', 'transfer-status', phase === 'downloading' && item.progress_known !== false ? Math.round(item.percent || 0) + '%' : phaseNames[phase]);
   right.append(status);
@@ -720,7 +722,7 @@ function renderAppUpdate() {
   $('download-update').title = appUpdate.packaged ? '' : t(updateMessages.source_build);
   $('install-update').hidden = phase !== 'ready'; $('install-update').disabled = busy;
   $('install-update').title = busy ? t(updateMessages.download_active) : '';
-  $('cancel-update').hidden = phase !== 'downloading';
+  $('cancel-update').hidden = !['downloading','verifying'].includes(phase);
   $('update-progress').hidden = !['downloading','verifying'].includes(phase);
   if (phase === 'verifying') $('update-progress').removeAttribute('value');
   else $('update-progress').value = appUpdate.percent || 0;
@@ -789,7 +791,14 @@ $('confirm-uninstall').addEventListener('click', async () => {
 async function poll() {
   if (polling) return;
   polling = true;
-  try { const state = await api('snapshot', catalogRevision); connected = true; $('connection-label').textContent = t('Local workspace'); render(state); }
+  try {
+    const state = await api('snapshot', catalogRevision);
+    if (!ready) {
+      const language = state.preferences?.language || appearance.language;
+      if (!await window.StudioI18n.load(language, api)) return;
+    }
+    connected = true; $('connection-label').textContent = t('Local workspace'); render(state);
+  }
   catch {
     catalogRevision = null;
     connected = false; updateButtons(); $('connection-label').textContent = t('ขาดการเชื่อมต่อ');

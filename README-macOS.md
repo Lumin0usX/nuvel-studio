@@ -2,8 +2,10 @@
 
 Install stable Rust and the Xcode command-line tools. For site extraction and
 conversions, install `yt-dlp`, `gallery-dl` and `ffmpeg` separately. The app
-looks in `NUVEL_ENGINE_DIR`, within its bundle and on `PATH`. If Finder cannot
-see tools from a custom path, run the app from a shell with that variable set.
+looks in `NUVEL_ENGINE_DIR`, within its bundle, on `PATH` and in standard
+Homebrew/MacPorts directories, including when launched from Finder.
+Set `NUVEL_ENGINE_DIR` to prepared standalone binaries before building to
+include the engines. Pip launcher scripts are rejected. See [migration](MIGRATION.md).
 
 Run `./build_macos.command` to create an ad-hoc signed personal copy under
 `dist`. Open **NÜVEL Studio.app**, which uses WKWebView in its own window.

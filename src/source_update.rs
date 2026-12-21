@@ -55,6 +55,19 @@ pub fn update(root: &Path, check: bool) -> Result<()> {
         .is_empty(),
         "Local source changes must be committed or moved before updating."
     );
+    for name in [
+        "MERGE_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+    ] {
+        let marker = git(&root, &["rev-parse", "--git-path", name])?;
+        ensure!(
+            !root.join(marker.trim()).exists(),
+            "Finish the current Git operation before updating."
+        );
+    }
     if !check {
         git(&root, &["fetch", "--no-tags", "origin", "refs/heads/main"])?;
         git(
@@ -68,6 +81,24 @@ pub fn update(root: &Path, check: bool) -> Result<()> {
             ],
         )?;
     }
+    Ok(())
+}
+
+pub fn build(root: &Path) -> Result<()> {
+    let mut command = if cfg!(target_os = "macos") {
+        let mut command = Command::new("/bin/bash");
+        command.arg(root.join("build_rust_macos.command"));
+        command
+    } else if cfg!(windows) {
+        let mut command = Command::new("powershell.exe");
+        command
+            .args(["-NoProfile", "-File"])
+            .arg(root.join("build_rust_windows.ps1"));
+        command
+    } else {
+        anyhow::bail!("Build the updated Linux source with cargo build --locked --release --features desktop.");
+    };
+    ensure!(command.current_dir(root).status()?.success(), "The updated source could not be built. Your existing app was kept; rerun the builder after fixing the reported error.");
     Ok(())
 }
 
@@ -97,6 +128,10 @@ mod tests {
         )
         .unwrap();
         update(path, true).unwrap();
+        let pending = path.join(".git/CHERRY_PICK_HEAD");
+        std::fs::write(&pending, b"unfinished operation").unwrap();
+        assert!(update(path, true).is_err());
+        std::fs::remove_file(pending).unwrap();
         let extra = path.join("private-notes.txt");
         std::fs::write(&extra, b"keep").unwrap();
         assert!(update(path, true).is_err());

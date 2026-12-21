@@ -20,7 +20,10 @@ mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$project/build/rust-studio/release/nuvel-studio" "$bundle/Contents/MacOS/nuvel-studio"
 cp -R "$project/ui" "$bundle/Contents/Resources/ui"
 cp "$project/assets/branding/app-icon.icns" "$bundle/Contents/Resources/app-icon.icns"
-cat > "$bundle/Contents/Info.plist" <<'PLIST'
+binary="$project/build/rust-studio/release/nuvel-studio"
+"$binary" --stage-engines "$bundle/Contents/Resources/bin"
+version="$("$binary" --version | awk '{print $3}')"
+cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -29,11 +32,15 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>NÜVEL Studio</string>
   <key>CFBundleDisplayName</key><string>NÜVEL Studio</string>
   <key>CFBundleIconFile</key><string>app-icon</string>
-  <key>CFBundleVersion</key><string>2.0.0</string>
-  <key>CFBundleShortVersionString</key><string>2.0.0</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
+for name in LICENSE THIRD_PARTY_NOTICES.md; do cp "$project/$name" "$bundle/Contents/Resources/$name"; done
+if [[ -d "$bundle/Contents/Resources/bin" ]]; then
+    for engine in "$bundle/Contents/Resources/bin/"*; do codesign --force --sign - "$engine"; done
+fi
 codesign --force --sign - "$bundle"
 "$project/build/rust-studio/release/nuvel-studio" --seal-install "$bundle"
 codesign --force --sign - "$bundle"
