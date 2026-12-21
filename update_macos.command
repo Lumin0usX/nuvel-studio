@@ -3,7 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:$PATH"
-cargo run --locked --release -- --update-source "$PWD" "$@"
-if [[ "${1:-}" != "--check" ]]; then
-    exec ./build_rust_macos.command
-fi
+# Rust starts the freshly fetched builder. The shell never resumes reading a
+# script that Git may have replaced while the updater was running.
+exec cargo run --locked --release -- --update-source "$PWD" --build "$@"

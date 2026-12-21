@@ -16,6 +16,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $Build 'release/nuvel-studio.exe') -Destination (Join-Path $Output $AppName)
     Copy-Item -Recurse -LiteralPath (Join-Path $Project 'ui') -Destination (Join-Path $Output 'ui')
     $SourceBinary = Join-Path $Build 'release/nuvel-studio.exe'
+    & $SourceBinary --stage-engines (Join-Path $Output 'bin')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage the standalone media engines.' }
+    Copy-Item -LiteralPath (Join-Path $Project 'LICENSE'), (Join-Path $Project 'THIRD_PARTY_NOTICES.md') -Destination $Output
     Start-Process -FilePath $SourceBinary -ArgumentList '--seal-install', ('"' + $Output + '"') -Wait -PassThru |
         ForEach-Object { if ($_.ExitCode -ne 0) { throw 'The installation inventory could not be created.' } }
     $App = Join-Path $Output $AppName

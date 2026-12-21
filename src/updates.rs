@@ -237,9 +237,14 @@ impl Updates {
         let updates = self.clone();
         tokio::spawn(async move {
             let result = updates
-                .prepare(installed, candidate, token.as_deref(), cancel)
+                .prepare(installed, candidate, token.as_deref(), cancel.clone())
                 .await;
             let mut state = updates.state.lock().await;
+            if cancel.is_cancelled() {
+                state.status = "available";
+                state.error = "";
+                return;
+            }
             match result {
                 Ok(prepared) => {
                     state.prepared = Some(prepared);
@@ -311,6 +316,7 @@ impl Updates {
         let root = tokio::task::spawn_blocking(move || {
             let root = install::extract(&file, &stage, &cancel)?;
             install::validate_candidate(&root, &version).map_err(|_| anyhow!("invalid_package"))?;
+            ensure!(!cancel.is_cancelled(), "cancelled");
             std::fs::remove_file(file)?;
             Ok::<_, anyhow::Error>(root)
         })
