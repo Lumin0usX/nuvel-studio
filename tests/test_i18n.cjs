@@ -44,7 +44,6 @@ const expected = {en:['Settings','Video','Saved 3 images'], th:['การตั
     assert.equal(modes.video, expected[language][1]);
     assert.equal(i18n.t('Saved {count} images',{count:3}), expected[language][2]);
     assert.ok(i18n.t('Saved {count} completed files in the destination folder.',{count:3}).includes('3'));
-    assert.equal(i18n.backend('บันทึกแล้ว 3 ภาพ'), expected[language][2]);
     assert.equal(i18n.backend('ERROR: ExampleClip title [123].mp4'), 'ERROR: ExampleClip title [123].mp4');
     assert.deepEqual(Object.keys(catalog[language]).sort(), Object.keys(catalog.th).sort());
     for (const [key,value] of Object.entries(catalog[language])) {
@@ -62,7 +61,10 @@ const expected = {en:['Settings','Video','Saved 3 images'], th:['การตั
   assert.equal(i18n.backend('ด้านยาวไม่เกิน 2048px'), 'Long edge up to 2048px');
   assert.equal(i18n.backend('ภาพจาก example.com (4 ภาพ)'), 'Images from example.com (4 images)');
   assert.equal(i18n.backend('ดาวน์โหลดไม่สำเร็จ\n\nรายละเอียด: ERROR: original diagnostic'), 'Download failed\n\nDetails: ERROR: original diagnostic');
+  assert.equal(i18n.backend('ภาพเคลื่อนไหวใหญ่เกินไปสำหรับการย่อ เลือกคุณภาพต้นฉบับ\nos error 5'), 'Animation is too large to resize. Choose original quality.\nos error 5');
   await i18n.load('th', request);
+  assert.equal(i18n.backend('Could not start yt-dlp. Check the installed media engines.'), 'เปิด yt-dlp ไม่ได้ ตรวจว่าติดตั้งไว้แล้ว');
+  assert.equal(i18n.backend('Completed originals remain in C:\\ไทย\nThe media engine timed out.\n\nรายละเอียด: ERROR: raw'), 'ไฟล์ต้นฉบับที่โหลดเสร็จยังอยู่ใน C:\\ไทย\nตัวดาวน์โหลดหรือแปลงไฟล์ใช้เวลานานเกินไป\n\nรายละเอียด: ERROR: raw');
   assert.equal(i18n.backend('Could not connect to the app'),'เชื่อมต่อกับแอปไม่สำเร็จ');
 
   // Network/malformed responses leave the previous language usable and retryable.
@@ -120,5 +122,22 @@ const expected = {en:['Settings','Video','Saved 3 images'], th:['การตั
     const message = match[0].slice(1,-1).replace(/\\n/g,'\n');
     assert.ok(Object.hasOwn(catalog.th,message), 'Missing UI translation: '+message);
   }
+
+  // Every fixed message the backend can show must exist in the catalogs.
+  // Programming and packaging faults that no input or source can cause.
+  const internal = new Set(['The NÜVEL interface is missing.','Missing source catalog.','Incomplete source catalog.','Unknown NÜVEL Studio operation.',
+    'Invalid archive URL.','Engine output exceeded the limit.','The media engine progress pipe was unavailable.','The media engine diagnostic pipe was unavailable.']);
+  const shown = new Set(), known = new Set(Object.values(catalog).flatMap(messages => [...Object.keys(messages)]).concat(Object.values(catalog.en), Object.values(catalog.th)));
+  const sources = ['app.rs','archive.rs','cookies.rs','diagnostics.rs','files.rs'].concat(fs.readdirSync(path.join(root,'src/engine')).filter(name => name !== 'tests.rs').map(name => 'engine/' + name));
+  for (const name of sources) {
+    const code = fs.readFileSync(path.join(root,'src',name),'utf8').split('#[cfg(test)]\nmod tests {')[0].split('#[cfg(test)]\r\nmod tests {')[0];
+    for (const [,message] of code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) {
+      // Sentences and Thai copy are shown; identifiers, arguments and codes are not.
+      if (message.includes('{') || internal.has(message)) continue;
+      if (/[\u0e00-\u0e7f]/.test(message) || /^[A-Z][^{}<>()\[\]=]* [^{}<>()\[\]=]*\.$/.test(message)) shown.add(name + ': ' + message);
+    }
+  }
+  assert.ok(shown.size > 40, 'The backend messages were not found');
+  assert.deepEqual([...shown].filter(entry => !known.has(entry.slice(entry.indexOf(': ') + 2))), [], 'Backend messages without a translation');
   console.log('i18n passed: Rust API catalogs, four locales, caching, races, retry, static DOM, persistence and placeholder coverage');
 })().catch(error => {console.error(error); process.exitCode = 1;});

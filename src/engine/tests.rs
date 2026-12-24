@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright © 2026 Lumin0usX
 
-use super::auth::apply_cookies;
-use super::direct::{check_image_size, image_extension};
+use super::auth::{apply_cookies, browser_cookie_domain};
+use super::direct::{check_image_size, image_extension, platform_label};
 use super::*;
 use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -52,6 +52,33 @@ fn direct_image_detection_uses_bytes_and_restores_heif_and_unknown_host_probing(
     assert!(check_image_size(Mode::Image, MAX_IMAGE_BYTES).is_ok());
     assert!(check_image_size(Mode::Image, MAX_IMAGE_BYTES + 1).is_err());
     assert!(check_image_size(Mode::Video, MAX_IMAGE_BYTES + 1).is_ok());
+}
+
+#[test]
+fn generated_names_use_the_platform_instead_of_its_address() {
+    for (link, label) in [
+        ("https://m.youtube.com/watch?v=fixture", "YouTube"),
+        ("https://x.com/user/status/123450", "X"),
+        ("https://www.example.invalid/clip", "example.invalid"),
+        ("https://notyoutube.com/clip", "notyoutube.com"),
+    ] {
+        assert_eq!(platform_label(&Url::parse(link).unwrap()), label);
+    }
+}
+
+#[test]
+fn browser_cookies_include_the_parent_domain_of_a_media_host() {
+    for (host, domain) in [
+        ("i.example.com", ".example.com"),
+        ("example.com", ".example.com"),
+        ("img.example.co.uk", ".example.co.uk"),
+        ("cdn.shop.example.jp", ".example.jp"),
+        ("127.0.0.1", "127.0.0.1"),
+        ("[::1]", "[::1]"),
+        ("localhost", "localhost"),
+    ] {
+        assert_eq!(browser_cookie_domain(host), domain);
+    }
 }
 
 #[test]

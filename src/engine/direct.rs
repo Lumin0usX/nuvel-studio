@@ -40,30 +40,42 @@ pub(super) fn direct_filename(mode: Mode, cookies: &str, url: &Url) -> Option<St
         name.to_string_lossy().into_owned()
     })
 }
-pub(super) fn image_post_host(url: &Url) -> bool {
-    static DOMAINS: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+fn platform(url: &Url) -> Option<&'static Value> {
+    static PLATFORMS: std::sync::LazyLock<Vec<Value>> = std::sync::LazyLock::new(|| {
         let html = include_str!("../../ui/index.html");
         let seed = html
             .split_once("<script id=\"platform-seed\" type=\"application/json\">")
             .and_then(|(_, seed)| seed.split_once("</script>"))
             .map(|(seed, _)| seed)
             .unwrap_or("[]");
-        let platforms: Vec<Value> = serde_json::from_str(seed).unwrap_or_default();
-        platforms
-            .iter()
-            .filter(|platform| platform["image_status"] != "unsupported")
-            .flat_map(|platform| platform["domains"].as_array().into_iter().flatten())
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect()
+        serde_json::from_str(seed).unwrap_or_default()
     });
     let host = url.host_str().unwrap_or_default().trim_end_matches('.');
-    DOMAINS.iter().any(|domain| {
-        host == domain
-            || host
-                .strip_suffix(domain)
-                .is_some_and(|prefix| prefix.ends_with('.'))
+    PLATFORMS.iter().find(|platform| {
+        platform["domains"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .any(|domain| {
+                host.strip_suffix(domain)
+                    .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('.'))
+            })
     })
+}
+pub(super) fn image_post_host(url: &Url) -> bool {
+    platform(url).is_some_and(|platform| platform["image_status"] != "unsupported")
+}
+/// The source name used in generated file names.
+pub(super) fn platform_label(url: &Url) -> &str {
+    match platform(url).and_then(|platform| platform["name"].as_str()) {
+        // "X / Twitter" must not become a path separator in a file name.
+        Some(name) => name.split(" / ").next().unwrap_or(name),
+        None => {
+            let host = url.host_str().unwrap_or("media");
+            host.strip_prefix("www.").unwrap_or(host)
+        }
+    }
 }
 pub(super) struct DirectSource<'a> {
     pub(super) url: &'a Url,
@@ -71,14 +83,15 @@ pub(super) struct DirectSource<'a> {
     pub(super) cookies: Option<&'a crate::cookies::ScopedCookies>,
 }
 
+/// The link answered, but not with the selected kind of file.
 #[derive(Debug)]
-pub(super) struct NotImage;
-impl std::fmt::Display for NotImage {
+pub(super) struct NotMedia(&'static str);
+impl std::fmt::Display for NotMedia {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("The link did not return a supported image.")
+        formatter.write_str(self.0)
     }
 }
-impl std::error::Error for NotImage {}
+impl std::error::Error for NotMedia {}
 
 async fn direct_response(
     client: &reqwest::Client,
@@ -120,7 +133,7 @@ async fn direct_response(
         }
         url = next;
     }
-    bail!("The media source returned too many redirects.")
+    bail!("The media source returned an invalid redirect.")
 }
 
 pub(super) async fn download_direct(
@@ -135,7 +148,7 @@ pub(super) async fn download_direct(
     let operation = async {
         let mut response = direct_response(client, &source).await?;
         if response.status() != reqwest::StatusCode::OK {
-            bail!("The media source did not return a complete file.");
+            return Err(NotMedia("The media source did not return a complete file.").into());
         }
         let total = response.content_length().unwrap_or_default();
         check_image_size(mode, total)?;
@@ -157,10 +170,12 @@ pub(super) async fn download_direct(
             Mode::Audio => false,
         };
         if !valid {
-            if mode == Mode::Image {
-                return Err(NotImage.into());
-            }
-            bail!("The link did not return the selected file type.");
+            return Err(NotMedia(if mode == Mode::Image {
+                "This URL did not return a supported image. It may be a sign-in page or another file type."
+            } else {
+                "The link did not return the selected file type."
+            })
+            .into());
         }
         let name = if mode == Mode::Image {
             let stem = Path::new(name)
@@ -209,7 +224,7 @@ pub(super) async fn download_direct(
 
 pub(super) fn check_image_size(mode: Mode, bytes: u64) -> Result<()> {
     if mode == Mode::Image && bytes > MAX_IMAGE_BYTES {
-        bail!("The image exceeds the 256 MB limit.");
+        bail!("Image exceeds 256 MB");
     }
     Ok(())
 }

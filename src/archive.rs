@@ -11,6 +11,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 const CDX: &str = "https://web.archive.org/cdx/search/cdx";
+const UNAVAILABLE: &str = "Web Archive ไม่ตอบสนองชั่วคราว ลองใหม่ภายหลัง";
 const MAX_METADATA: usize = 4 * 1024 * 1024;
 
 static STATUS: LazyLock<Regex> = LazyLock::new(|| {
@@ -24,6 +25,19 @@ static DIMENSIONS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/\d{2,5}x(\d{
 pub struct Recovered {
     pub url: Url,
     pub stem: String,
+    pub title: String,
+}
+
+/// A deleted post has no page left to name the file, so use its archived text.
+fn post_title(post: &Value, name: &str, id: &str) -> String {
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*https://t\.co/\S+").unwrap());
+    let text = post["text"].as_str().unwrap_or_default();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text: String = LINK.replace_all(&text, "").chars().take(80).collect();
+    match text.trim() {
+        "" => format!("@{name} {id}"),
+        text => text.into(),
+    }
 }
 
 pub fn status_link(url: &Url) -> Option<(&str, &str)> {
@@ -66,6 +80,52 @@ async fn read(
     if !allowed(&url) {
         bail!("Invalid archive URL.");
     }
+    // The archive often answers 5xx under load; the media CDN is only probed.
+    let attempts = if url.host_str() == Some("web.archive.org") {
+        3
+    } else {
+        1
+    };
+    retry(client, url, limit, probe, attempts, cancel).await
+}
+
+async fn retry(
+    client: &Client,
+    url: Url,
+    limit: usize,
+    probe: bool,
+    attempts: u32,
+    cancel: &CancellationToken,
+) -> Result<(StatusCode, Vec<u8>)> {
+    let mut attempt = 1;
+    loop {
+        let result = fetch(client, url.clone(), limit, probe, cancel).await;
+        let retryable = match &result {
+            Ok((status, _)) => status.is_server_error(),
+            Err(error) => error.is::<reqwest::Error>(),
+        };
+        if !retryable || attempt >= attempts {
+            return match result {
+                Err(error) if error.is::<reqwest::Error>() => bail!(UNAVAILABLE),
+                result => result,
+            };
+        }
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => bail!("Download cancelled"),
+            _ = tokio::time::sleep(Duration::from_secs(attempt.into())) => {}
+        }
+        attempt += 1;
+    }
+}
+
+async fn fetch(
+    client: &Client,
+    url: Url,
+    limit: usize,
+    probe: bool,
+    cancel: &CancellationToken,
+) -> Result<(StatusCode, Vec<u8>)> {
     let operation = async {
         let mut request = client.get(url);
         if probe {
@@ -78,7 +138,7 @@ async fn read(
             while let Some(chunk) = response.chunk().await? {
                 let remaining = limit.saturating_sub(bytes.len());
                 if chunk.len() > remaining && !probe {
-                    bail!("Archive metadata is too large.");
+                    bail!(UNAVAILABLE);
                 }
                 bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
                 if probe && bytes.len() == limit {
@@ -115,7 +175,7 @@ async fn captures(
         || status == StatusCode::TOO_MANY_REQUESTS
         || bytes.first() == Some(&b'<')
     {
-        bail!("Web Archive ไม่ตอบสนองชั่วคราว ลองใหม่ภายหลัง");
+        bail!(UNAVAILABLE);
     }
     Ok(String::from_utf8_lossy(&bytes)
         .lines()
@@ -260,6 +320,7 @@ pub async fn recover(
                 if let Some(url) = playable(&client, url, cancel).await? {
                     return Ok(Some(Recovered {
                         url,
+                        title: post_title(&json, name, id),
                         stem: format!("X-{name}-{id} [recovered]"),
                     }));
                 }
@@ -269,7 +330,7 @@ pub async fn recover(
     };
     tokio::time::timeout(Duration::from_secs(65), operation)
         .await
-        .map_err(|_| anyhow!("Web Archive ไม่ตอบสนองชั่วคราว ลองใหม่ภายหลัง"))?
+        .map_err(|_| anyhow!(UNAVAILABLE))?
 }
 
 #[cfg(test)]
@@ -292,5 +353,39 @@ mod tests {
             found.iter().map(|entry| entry.0).collect::<Vec<_>>(),
             vec![600, 200]
         );
+    }
+
+    #[test]
+    fn recovered_posts_are_named_after_their_text() {
+        let post = serde_json::json!({"text":"ทดสอบ\n  clip https://t.co/abc https://t.co/def"});
+        assert_eq!(post_title(&post, "user", "123450"), "ทดสอบ clip");
+        assert_eq!(post_title(&Value::Null, "user", "123450"), "@user 123450");
+    }
+
+    #[tokio::test]
+    async fn a_busy_archive_is_asked_again() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::Arc;
+        let served = Arc::new(AtomicU32::new(0));
+        let count = served.clone();
+        let busy_once = axum::routing::get(move || {
+            let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+            async move {
+                if first {
+                    (StatusCode::BAD_GATEWAY, "")
+                } else {
+                    (StatusCode::OK, "found")
+                }
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let app = axum::Router::new().route("/", busy_once);
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let cancel = CancellationToken::new();
+        let result = retry(&Client::new(), url, 64, false, 3, &cancel).await;
+        assert_eq!(result.unwrap(), (StatusCode::OK, b"found".to_vec()));
+        assert_eq!(served.load(Ordering::SeqCst), 2);
+        server.abort();
     }
 }

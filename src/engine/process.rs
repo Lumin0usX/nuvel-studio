@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright © 2026 Lumin0usX
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Stdio;
@@ -9,6 +9,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio_util::sync::CancellationToken;
+
+const MAX_DIAGNOSTICS: usize = 16 * 1024;
 
 pub fn tool(program: &str) -> OsString {
     crate::engines::resolve(program)
@@ -63,16 +65,7 @@ pub(super) async fn run_engine(
     cancel: &CancellationToken,
     line: impl FnMut(&str) + Send,
 ) -> Result<()> {
-    run_engine_with_limit(command, cancel, 64 * 1024, line).await
-}
-
-pub(super) async fn run_engine_with_limit(
-    command: Command,
-    cancel: &CancellationToken,
-    line_limit: usize,
-    line: impl FnMut(&str) + Send,
-) -> Result<()> {
-    run_engine_options(command, cancel, line_limit, None, line).await
+    run_engine_options(command, cancel, 64 * 1024, None, line).await
 }
 
 pub(super) async fn run_engine_with_timeout(
@@ -84,7 +77,7 @@ pub(super) async fn run_engine_with_timeout(
     run_engine_options(command, cancel, 64 * 1024, Some(timeout), line).await
 }
 
-async fn run_engine_options(
+pub(super) async fn run_engine_options(
     mut command: Command,
     cancel: &CancellationToken,
     line_limit: usize,
@@ -100,13 +93,13 @@ async fn run_engine_options(
     #[cfg(unix)]
     command.process_group(0);
     let program = Path::new(command.as_std().get_program())
-        .file_name()
+        .file_stem()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let mut child = command.spawn().with_context(|| {
-        format!("Could not start {program}. Check the installed media engines.")
-    })?;
+    let mut child = command
+        .spawn()
+        .map_err(|_| anyhow!("Could not start {program}. Check the installed media engines."))?;
     let process_id = child.id();
     let stdout = child
         .stdout
@@ -123,8 +116,11 @@ async fn run_engine_options(
             if count == 0 {
                 break;
             }
-            let keep = count.min(8192usize.saturating_sub(retained.len()));
-            retained.extend_from_slice(&block[..keep]);
+            // The cause is printed last, after any number of warnings.
+            retained.extend_from_slice(&block[..count]);
+            if retained.len() > MAX_DIAGNOSTICS {
+                retained.drain(..retained.len() - MAX_DIAGNOSTICS);
+            }
         }
         retained
     });
@@ -141,7 +137,7 @@ async fn run_engine_options(
         _ = async { match timeout {
             Some(duration) => tokio::time::sleep(duration).await,
             None => std::future::pending::<()>().await,
-        }} => Some(Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "Media conversion timed out."))),
+        }} => Some(Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "The media engine timed out."))),
         status = read_status => Some(status),
     };
     if !matches!(&result, Some(Ok(status)) if status.success()) {
@@ -171,7 +167,7 @@ async fn run_engine_options(
     };
     match result {
         Some(Ok(status)) if status.success() => Ok(()),
-        Some(Ok(_)) => bail!("{program}: {}", crate::diagnostics::hint(&output)),
+        Some(Ok(_)) => bail!(crate::diagnostics::explain(&output)),
         Some(Err(error)) => Err(error.into()),
         None => bail!("Download cancelled"),
     }
@@ -250,10 +246,11 @@ mod tests {
     async fn unterminated_stdout_cannot_grow_without_a_limit() {
         let result = tokio::time::timeout(
             Duration::from_secs(3),
-            run_engine_with_limit(
+            run_engine_options(
                 shell("printf '123456789'; sleep 20"),
                 &CancellationToken::new(),
                 8,
+                None,
                 |_| {},
             ),
         )

@@ -58,12 +58,12 @@ async fn probe_media(path: &Path, cancel: &CancellationToken, image: bool) -> Re
     let stderr = child
         .stderr
         .take()
-        .context("The media inspection pipe is unavailable.")?;
+        .context("Could not inspect the downloaded media. Check FFmpeg.")?;
     let operation = async {
         let mut bytes = Vec::new();
         stderr.take(65_536).read_to_end(&mut bytes).await?;
         if bytes.len() >= 65_536 {
-            bail!("Media inspection exceeded the output limit.");
+            bail!("Could not inspect the downloaded media. Check FFmpeg.");
         }
         child.wait().await?;
         let text = String::from_utf8_lossy(&bytes);
@@ -75,7 +75,7 @@ async fn probe_media(path: &Path, cancel: &CancellationToken, image: bool) -> Re
     let result = tokio::select! {
         biased;
         _ = cancel.cancelled() => Err(anyhow!("Download cancelled")),
-        result = tokio::time::timeout(Duration::from_secs(15), operation) => result.unwrap_or_else(|_| Err(anyhow!("Media inspection timed out."))),
+        result = tokio::time::timeout(Duration::from_secs(15), operation) => result.unwrap_or_else(|_| Err(anyhow!("The media engine timed out."))),
     };
     if result.is_err() {
         stop_process(&mut child).await;
@@ -175,10 +175,10 @@ pub(super) async fn resize_image(
     };
     if let Some(info) = &animation {
         if info.format == crate::animation::Format::Tiff && info.frames > 1 {
-            bail!("Multi-page images require original quality. The original was kept.");
+            bail!("Choose original quality for multi-page images");
         }
         if info.frames > frame_limit {
-            bail!("The animation is too large to resize. Choose original quality; the original was kept.");
+            bail!("Animation is too large to resize. Choose original quality.");
         }
     }
     let output = conversion_output(stage, &format!("image.{extension}"))?;
@@ -246,17 +246,17 @@ pub(super) async fn resize_image(
     })
     .await;
     if exceeded {
-        bail!("The animation exceeds the output frame/pixel limit. The original was kept.");
+        bail!("Animation is too large to resize. Choose original quality.");
     }
     result.context("Could not resize the image.")?;
     if let Some(original) = animation.filter(|info| info.frames > 1) {
         let converted = crate::animation::read(&output)?
-            .context("The image engine did not preserve the animation. The original was kept.")?;
+            .context("The resized animation was incomplete. The original was kept.")?;
         ensure!(
             converted.format == original.format
                 && converted.frames == original.frames
                 && converted.plays == original.plays,
-            "The image engine changed animation frames or loops. The original was kept."
+            "The resized animation was incomplete. The original was kept."
         );
     }
     Ok(output)

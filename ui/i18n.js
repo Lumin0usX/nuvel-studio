@@ -74,23 +74,20 @@
   function backend(text) {
     if (typeof text !== 'string') return text;
     if (owns(messages, text) || owns(aliases, text)) return t(text);
-    if (language === 'th') return text;
     let match;
     if ((match = /^ไม่เกิน (\d+)p$/.exec(text))) return t('Up to {value}p', {value: match[1]});
     if ((match = /^ด้านยาวไม่เกิน (\d+)px$/.exec(text))) return t('Long edge up to {value}px', {value: match[1]});
-    if ((match = /^บันทึกแล้ว (\d+) ภาพ( · กำลังตรวจสอบภาพถัดไป)?$/.exec(text))) return t(match[2] ? 'Saved {count} images · Checking the next image' : 'Saved {count} images', {count: match[1]});
     if ((match = /^ภาพจาก (.+) \((\d+) ภาพ\)$/.exec(text))) return t('Images from {host} ({count} images)', {host: match[1], count: match[2]});
-    if ((match = /^ภาพจาก (\S+)$/.exec(text))) return t('Images from {host}', {host: match[1]});
-    if ((match = /^โหลดได้ (\d+) ภาพ แต่งานยังไม่สมบูรณ์\n([\s\S]*)$/.exec(text))) return t('Downloaded {count} images, but the job is incomplete', {count: match[1]}) + '\n' + match[2];
-    if ((match = /^ปรับขนาดภาพ (.+) ไม่สำเร็จ · ต้นฉบับยังอยู่ในโฟลเดอร์ ลองเลือกคุณภาพต้นฉบับ\n([\s\S]*)$/.exec(text))) return t('Could not resize {name} · Original preserved. Choose original quality.', {name: match[1]}) + '\n' + match[2];
+    if ((match = /^Could not start (.+)\. Check the installed media engines\.$/.exec(text))) return t('Could not start {program}. Check the installed media engines.', {program: match[1]});
+    if ((match = /^Completed originals remain in (.+)$/.exec(text))) return t('Completed originals remain in {path}', {path: match[1]});
     // Keep extractor diagnostics and user-provided text verbatim after the hint.
     const marker = '\n\nรายละเอียด: ';
     if (text.includes(marker)) {
       const index = text.indexOf(marker);
       return backend(text.slice(0, index)) + '\n\n' + t('Details: ') + text.slice(index + marker.length);
     }
-    const installer = text.match(/(?:install_macos\.command|build_macos\.command \(build a new app\))/)?.[0];
-    if (installer) return t(text.replace(installer, 'install.bat')).replace('install.bat', installer);
+    // One line per cause; unknown lines, such as system errors, stay verbatim.
+    if (text.includes('\n')) return text.split('\n').map(backend).join('\n');
     return text;
   }
   window.StudioI18n = Object.freeze({t, backend, translatedValues, load, capture, translateStatic,

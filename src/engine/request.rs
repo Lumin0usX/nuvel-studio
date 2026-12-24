@@ -57,12 +57,11 @@ impl JobRequest {
     pub fn validate(&mut self) -> Result<Url> {
         self.url = self.url.trim().into();
         let url = parse_url(&self.url)?;
-        self.folder = self
-            .folder
+        self.folder = files::expand_home(&self.folder)
             .canonicalize()
-            .context("Choose an existing destination folder.")?;
+            .context("Choose an existing output folder first")?;
         if !self.folder.is_dir() {
-            bail!("Choose an existing destination folder.");
+            bail!("Choose an existing output folder first");
         }
         let choices = match self.mode {
             Mode::Video => &["4320", "2160", "1440", "1080", "720", "480", "360"][..],
@@ -70,7 +69,7 @@ impl JobRequest {
             Mode::Image => &["4096", "2560", "2048", "1920", "1280", "1024", "640"],
         };
         if self.quality != "best" && !choices.contains(&self.quality.as_str()) {
-            bail!("Choose a supported quality setting.");
+            bail!("Invalid quality for this media type");
         }
         self.output_name = files::literal_name(&self.output_name)?;
         if self.name_preset.is_empty() {
@@ -113,23 +112,23 @@ impl JobRequest {
 }
 
 pub fn parse_url(value: &str) -> Result<Url> {
-    let url = Url::parse(value.trim()).map_err(|_| anyhow!("Use an HTTP or HTTPS media link."))?;
-    if !matches!(url.scheme(), "http" | "https")
-        || url.host().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        bail!("Use an HTTP or HTTPS media link without embedded credentials.");
+    let url =
+        Url::parse(value.trim()).map_err(|_| anyhow!("Paste a URL starting with https://"))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
+        bail!("Paste a URL starting with https://");
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        bail!("Use a link without an embedded user name or password.");
     }
     Ok(url)
 }
 
 pub(super) fn check_cookies(cookies: &str, path: &Path) -> Result<()> {
     match cookies {
-        "file" if !path.is_file() => bail!("Choose an existing cookies.txt file."),
+        "file" if !path.is_file() => bail!("cookies.txt file not found"),
         "file" | "none" | "chrome" | "edge" | "firefox" | "brave" | "opera" | "vivaldi"
         | "safari" => Ok(()),
-        _ => bail!("Choose a supported cookie option."),
+        _ => bail!("Invalid cookie option"),
     }
 }
 #[derive(Deserialize)]
