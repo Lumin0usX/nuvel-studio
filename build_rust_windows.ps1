@@ -6,6 +6,13 @@ $AppName = "N$([char]0x00DC)VEL Studio.exe"
 if ($env:OS -ne 'Windows_NT') { throw 'Run this builder on Windows.' }
 $Project = $PSScriptRoot
 $Build = Join-Path $Project 'build/rust-studio'
+
+function Invoke-App([string]$Program, [string[]]$Arguments, [string]$Failure) {
+    # PowerShell waits for a windowed program only when its output is piped.
+    & $Program $Arguments | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw $Failure }
+}
+
 Push-Location $Project
 try {
     cargo build --locked --release --features desktop --target-dir $Build
@@ -16,14 +23,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $Build 'release/nuvel-studio.exe') -Destination (Join-Path $Output $AppName)
     Copy-Item -Recurse -LiteralPath (Join-Path $Project 'ui') -Destination (Join-Path $Output 'ui')
     $SourceBinary = Join-Path $Build 'release/nuvel-studio.exe'
-    & $SourceBinary --stage-engines (Join-Path $Output 'bin')
-    if ($LASTEXITCODE -ne 0) { throw 'Could not stage the standalone media engines.' }
+    Invoke-App $SourceBinary @('--stage-engines', (Join-Path $Output 'bin')) 'Could not stage the standalone media engines.'
     Copy-Item -LiteralPath (Join-Path $Project 'LICENSE'), (Join-Path $Project 'THIRD_PARTY_NOTICES.md') -Destination $Output
-    Start-Process -FilePath $SourceBinary -ArgumentList '--seal-install', ('"' + $Output + '"') -Wait -PassThru |
-        ForEach-Object { if ($_.ExitCode -ne 0) { throw 'The installation inventory could not be created.' } }
+    Invoke-App $SourceBinary @('--seal-install', $Output) 'The installation inventory could not be created.'
     $App = Join-Path $Output $AppName
-    Start-Process -FilePath $App -ArgumentList '--verify-install' -Wait -PassThru |
-        ForEach-Object { if ($_.ExitCode -ne 0) { throw 'The Rust package failed its inventory check.' } }
+    Invoke-App $App @('--verify-install') 'The Rust package failed its inventory check.'
+    & (Join-Path $Project 'create_shortcut.ps1') -Target $App -Folder $Project
     Write-Output "Local app: $App"
 } finally {
     Pop-Location

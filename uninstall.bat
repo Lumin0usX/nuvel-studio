@@ -1,8 +1,7 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-only
-if "%~1"=="" (
-    echo Open Settings in the installed NUVEl Studio app and choose Uninstall app.
-    exit /b 1
-)
-"%~1" --uninstall
-exit /b %errorlevel%
+rem Windows blocks local scripts by default; this applies to this process only.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall_windows.ps1" %*
+set "NUVEL_EXIT=%errorlevel%"
+if "%~1"=="" pause
+exit /b %NUVEL_EXIT%

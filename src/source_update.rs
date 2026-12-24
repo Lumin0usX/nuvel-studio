@@ -92,7 +92,7 @@ pub fn build(root: &Path) -> Result<()> {
     } else if cfg!(windows) {
         let mut command = Command::new("powershell.exe");
         command
-            .args(["-NoProfile", "-File"])
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(root.join("build_rust_windows.ps1"));
         command
     } else {
