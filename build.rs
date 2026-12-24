@@ -3,8 +3,9 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    // The resource compiler runs on Windows and is only useful for Windows builds.
     #[cfg(windows)]
-    {
+    if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
         const ICON: &str = "assets/branding/app-icon.ico";
         println!("cargo:rerun-if-changed={ICON}");
         winresource::WindowsResource::new()
