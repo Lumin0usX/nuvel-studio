@@ -397,5 +397,6 @@
   "Update ready. Your app will restart; downloaded media and preferences are preserved.": "อัปเดตพร้อมติดตั้ง แอปจะเริ่มใหม่โดยเก็บสื่อที่ดาวน์โหลดและการตั้งค่าไว้",
   "Closing the app to install the update…": "กำลังปิดแอปเพื่อติดตั้งอัปเดต…",
   "Update not completed.": "อัปเดตยังไม่สำเร็จ",
-  "Could not load the selected language.": "โหลดภาษาที่เลือกไม่สำเร็จ"
+  "Could not load the selected language.": "โหลดภาษาที่เลือกไม่สำเร็จ",
+  "ปิดแอปและหยุดงานนี้หรือไม่?": "ปิดแอปและหยุดงานนี้หรือไม่?"
 }

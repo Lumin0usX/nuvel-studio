@@ -397,5 +397,6 @@
   "Update ready. Your app will restart; downloaded media and preferences are preserved.": "更新已就绪。应用将重启，已下载的媒体和设置会保留。",
   "Closing the app to install the update…": "正在关闭应用以安装更新…",
   "Update not completed.": "更新尚未完成。",
-  "Could not load the selected language.": "无法加载所选语言。"
+  "Could not load the selected language.": "无法加载所选语言。",
+  "ปิดแอปและหยุดงานนี้หรือไม่?": "关闭应用并停止此次下载？"
 }

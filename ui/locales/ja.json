@@ -397,5 +397,6 @@
   "Update ready. Your app will restart; downloaded media and preferences are preserved.": "更新の準備ができました。再起動後もダウンロード済みメディアと設定は保持されます。",
   "Closing the app to install the update…": "更新のインストールのため終了しています…",
   "Update not completed.": "更新は完了していません。",
-  "Could not load the selected language.": "選択した言語を読み込めませんでした。"
+  "Could not load the selected language.": "選択した言語を読み込めませんでした。",
+  "ปิดแอปและหยุดงานนี้หรือไม่?": "アプリを閉じてダウンロードを停止しますか？"
 }

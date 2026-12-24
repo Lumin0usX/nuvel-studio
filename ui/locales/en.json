@@ -397,5 +397,6 @@
   "Update ready. Your app will restart; downloaded media and preferences are preserved.": "Update ready. Your app will restart; downloaded media and preferences are preserved.",
   "Closing the app to install the update…": "Closing the app to install the update…",
   "Update not completed.": "Update not completed.",
-  "Could not load the selected language.": "Could not load the selected language."
+  "Could not load the selected language.": "Could not load the selected language.",
+  "ปิดแอปและหยุดงานนี้หรือไม่?": "Close the app and stop this download?"
 }

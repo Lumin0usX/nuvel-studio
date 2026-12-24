@@ -229,6 +229,20 @@ impl Studio {
         self.0.exit.cancelled().await;
     }
 
+    /// The question to ask before closing, or `None` when no download would be lost.
+    #[cfg(any(feature = "desktop", test))]
+    pub async fn close_warning(&self) -> Option<String> {
+        let state = self.0.state.lock().await;
+        state.active.as_ref()?;
+        let language = state.preferences["language"].as_str().unwrap_or("th");
+        Some(
+            self.0
+                .translations
+                .text(language, "ปิดแอปและหยุดงานนี้หรือไม่?")
+                .to_owned(),
+        )
+    }
+
     pub async fn shutdown(&self) {
         self.0.stop.cancel();
         let worker = self.0.state.lock().await.worker.take();
@@ -237,7 +251,7 @@ impl Studio {
         }
     }
 
-    fn request_exit(&self) {
+    pub fn request_exit(&self) {
         self.0.exit.cancel();
     }
 
@@ -489,6 +503,21 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(chosen_path(&output), "C:\\ไทย\\café");
+    }
+
+    #[tokio::test]
+    async fn closing_asks_only_while_a_download_is_active() {
+        let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let app = Studio::new(&ui, None).unwrap();
+        assert_eq!(app.close_warning().await, None);
+        app.0.state.lock().await.active = Some(CancellationToken::new());
+        for (language, question) in [
+            ("en", "Close the app and stop this download?"),
+            ("th", "ปิดแอปและหยุดงานนี้หรือไม่?"),
+        ] {
+            app.0.state.lock().await.preferences["language"] = json!(language);
+            assert_eq!(app.close_warning().await.as_deref(), Some(question));
+        }
     }
 
     #[test]

@@ -62,6 +62,14 @@ impl Catalogs {
         Ok(Self(catalogs))
     }
 
+    #[cfg(any(feature = "desktop", test))]
+    pub fn text<'a>(&'a self, language: &str, key: &'a str) -> &'a str {
+        self.0
+            .get(language)
+            .and_then(|messages| messages.get(key))
+            .map_or(key, String::as_str)
+    }
+
     pub fn payload(&self, language: &str) -> Result<Value> {
         let messages = self
             .0

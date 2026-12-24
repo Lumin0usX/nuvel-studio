@@ -14,6 +14,8 @@ mod audit;
 mod cookies;
 mod credentials;
 mod diagnostics;
+#[cfg(feature = "desktop")]
+mod dialog;
 mod engine;
 mod engines;
 mod files;
@@ -116,6 +118,44 @@ fn main() -> Result<()> {
         }
         _ => {}
     }
+    let result = launch();
+    #[cfg(feature = "desktop")]
+    if let Err(error) = &result {
+        let native = !arguments
+            .iter()
+            .any(|arg| arg == "--version" || arg == "--no-open" || arg == "--browser");
+        if native {
+            report_startup_failure(error);
+        }
+    }
+    result
+}
+
+/// A windowed build has no console, so an unreported failure looks like nothing happened.
+#[cfg(feature = "desktop")]
+fn report_startup_failure(error: &anyhow::Error) {
+    let details = format!(
+        "{} NÜVEL Studio {}\n{error:?}\n",
+        jiff::Zoned::now(),
+        env!("CARGO_PKG_VERSION")
+    );
+    let saved = files::data_path(files::STARTUP_LOG).and_then(|path| {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        std::fs::write(&path, details)?;
+        Ok(path)
+    });
+    let log = match saved {
+        Ok(path) => format!("Log: {}", path.display()),
+        Err(_) => "The startup log could not be created.".into(),
+    };
+    dialog::error(&format!(
+        "NÜVEL Studio could not start.\n\n{error}\n\n{log}"
+    ));
+}
+
+fn launch() -> Result<()> {
     let installed = install::Installed::current();
     let _installation_lock = installed
         .as_ref()
@@ -223,10 +263,20 @@ fn launch_browser(address: &str) -> Result<tempfile::TempDir> {
 
 #[cfg(feature = "desktop")]
 fn native_window(address: &str, app: app::Studio, handle: tokio::runtime::Handle) -> Result<()> {
+    use std::sync::atomic::Ordering;
     use tao::dpi::LogicalSize;
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoop};
     use tao::window::WindowBuilder;
+
+    // WebView2 otherwise stores its profile beside the executable, and those
+    // extra files make the sealed installation refuse updates and removal.
+    let data = if cfg!(windows) {
+        Some(files::data_path(files::WEBVIEW_FOLDER)?)
+    } else {
+        None
+    };
+    let mut context = wry::WebContext::new(data);
 
     let events = EventLoop::new();
     let window = WindowBuilder::new()
@@ -235,7 +285,7 @@ fn native_window(address: &str, app: app::Studio, handle: tokio::runtime::Handle
         .with_min_inner_size(LogicalSize::new(780, 640))
         .build(&events)?;
     let origin = address.split('#').next().unwrap_or(address).to_owned();
-    let builder = wry::WebViewBuilder::new()
+    let builder = wry::WebViewBuilder::new_with_web_context(&mut context)
         .with_url(address)
         .with_navigation_handler(move |url| url.starts_with(&origin));
     #[cfg(target_os = "linux")]
@@ -256,16 +306,38 @@ fn native_window(address: &str, app: app::Studio, handle: tokio::runtime::Handle
         exit.exit_requested().await;
         let _ = proxy.send_event(());
     });
+    #[cfg(windows)]
+    let owner = tao::platform::windows::WindowExtWindows::hwnd(&window);
+    #[cfg(not(windows))]
+    let owner = 0;
+    let asking = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     events.run(move |event, _, flow| {
         let _keep_alive = (&window, &webview);
         *flow = ControlFlow::Wait;
-        if matches!(
-            event,
+        let close = match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } | Event::UserEvent(())
-        ) {
+            } => match handle.block_on(app.close_warning()) {
+                None => true,
+                Some(question) => {
+                    if !asking.swap(true, Ordering::SeqCst) {
+                        // Ask on another thread so progress keeps updating.
+                        let (app, asking) = (app.clone(), asking.clone());
+                        std::thread::spawn(move || {
+                            if dialog::confirm(owner, &question) {
+                                app.request_exit();
+                            }
+                            asking.store(false, Ordering::SeqCst);
+                        });
+                    }
+                    false
+                }
+            },
+            Event::UserEvent(()) => true,
+            _ => false,
+        };
+        if close {
             handle.block_on(app.shutdown());
             *flow = ControlFlow::Exit;
         }

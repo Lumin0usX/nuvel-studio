@@ -178,6 +178,11 @@ fn truncate_utf8(value: &str, max: usize) -> &str {
     &value[..boundary]
 }
 
+/// Browser data of the desktop window (Windows only).
+pub const WEBVIEW_FOLDER: &str = "nuvel-webview";
+/// The most recent startup failure.
+pub const STARTUP_LOG: &str = "nuvel-startup.log";
+
 pub fn preferences_path() -> PathBuf {
     std::env::var_os("NUVEL_PREFERENCES")
         .map(PathBuf::from)
@@ -187,6 +192,11 @@ pub fn preferences_path() -> PathBuf {
                 .join("NuvelStudio")
                 .join("rust-preferences.json")
         })
+}
+
+/// A path beside the preferences, always outside the sealed installation folder.
+pub fn data_path(name: &str) -> io::Result<PathBuf> {
+    std::path::absolute(preferences_path().with_file_name(name))
 }
 
 fn configuration_directory() -> Option<PathBuf> {

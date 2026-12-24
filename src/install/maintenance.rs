@@ -92,6 +92,12 @@ fn uninstall(installed: &Installed, preferences: bool) -> Result<()> {
         if path.exists() && regular(&path)? {
             trash::delete(path).context("Could not move preferences to the Trash.")?;
         }
+        for name in [crate::files::WEBVIEW_FOLDER, crate::files::STARTUP_LOG] {
+            let path = crate::files::data_path(name)?;
+            if path.exists() {
+                trash::delete(path).context("Could not move app data to the Trash.")?;
+            }
+        }
     }
     #[cfg(target_os = "linux")]
     if let Some(data) = dirs::data_dir() {
