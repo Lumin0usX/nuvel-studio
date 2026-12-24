@@ -27,7 +27,8 @@ packaged build were not verified in this review. The installed app is unchanged.
 
 ## Implementation
 
-Vanilla HTML, CSS and JavaScript, hosted by the existing Python/pywebview shell.
+Vanilla HTML, CSS and JavaScript, shown by the Rust application in a native
+WebView window. Dated reviews below describe the earlier Python version.
 No frontend framework, remote stylesheet, icon dependency or engine rewrite.
 The authenticated browser fallback exposes the same small API as the desktop.
 

@@ -6,6 +6,7 @@ interface; `ui/locales/` contains translation data. No project Python runtime
 or updater is required.
 
 ```text
+build.rs              Windows icon and version resource
 src/
   main.rs             CLI commands and native window startup
   app.rs              application state, jobs and API dispatch
@@ -31,6 +32,8 @@ src/
   updates.rs          release discovery and update download state
   source_update.rs    safe Git source update and native builder launch
   files.rs            names, publishing and preferences
+  archive.rs          Web Archive lookup for removed X videos
+  dialog.rs           system dialogs outside the web interface
   engines.rs          executable discovery and optional engine bundling
   cookies.rs          source-scoped Netscape cookie parsing
   animation.rs        bounded GIF/WebP/TIFF metadata and frame budgets
@@ -38,7 +41,7 @@ src/
   io_limits.rs        bounded, cancellable synchronous copying
   line_reader.rs      bounded asynchronous engine progress lines
   localization.rs     JSON catalog loading and placeholder validation
-  diagnostics.rs      actionable errors without raw engine output
+  diagnostics.rs      actionable errors with a redacted engine cause
   assets.rs           asset verification and packaging
   audit.rs            repository audit
   credentials.rs      platform credential storage
@@ -50,7 +53,7 @@ ui/
 tests/
   rust_app.rs         full app integration over loopback
   support/engine.rs   native synthetic media-engine fixture
-  *.cjs              browser behavior regression suites
+  *.cjs               browser behavior regression suites
 ```
 
 `engine` and `install` keep their public entry points at the module root.
@@ -65,10 +68,14 @@ Conversion writes into a separate staging directory and verifies known animated
 containers before publishing. An unsupported/failed conversion retains its
 completed original. Publishing never replaces an existing destination file.
 
+Backend messages are English or Thai catalog entries. `ui/i18n.js` translates
+each line; text after the details marker is the redacted engine error and stays
+as written. `tests/test_i18n.cjs` fails when a backend message has no entry.
+
 Translation changes belong in all four JSON catalogs. Preserve keys and
 placeholders; Rust validates them before startup and package verification.
 
 Run the checks in [CONTRIBUTING.md](CONTRIBUTING.md). The full locked Cargo
 build/integration tests and native platform builds remain necessary; isolated
 module tests cannot substitute for them. See
-[the current verification report](RECHECK-REFACTOR.md).
+[the current verification report](VERIFICATION.md).
