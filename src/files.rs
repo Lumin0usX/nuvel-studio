@@ -243,6 +243,40 @@ pub fn data_path(name: &str) -> io::Result<PathBuf> {
     std::path::absolute(preferences_path().with_file_name(name))
 }
 
+fn legacy_preferences() -> Option<PathBuf> {
+    Some(
+        configuration_directory()?
+            .join("NuvelStudio")
+            .join("preferences.json"),
+    )
+}
+
+/// Settings and logs of the Python version. Settings left behind would return
+/// with the next installation. A relocated store does not own these files.
+pub fn legacy_data() -> Vec<PathBuf> {
+    if std::env::var_os("NUVEL_PREFERENCES").is_some() {
+        return Vec::new();
+    }
+    let logs = if cfg!(windows) {
+        dirs::data_local_dir().map(|dir| dir.join("NuvelStudio/logs"))
+    } else if cfg!(target_os = "macos") {
+        dirs::home_dir().map(|dir| dir.join("Library/Logs/NuvelStudio"))
+    } else {
+        dirs::home_dir().map(|dir| dir.join(".local/state/NuvelStudio/logs"))
+    };
+    let logs = logs
+        .and_then(|folder| fs::read_dir(folder).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            name.starts_with("studio-") && name.ends_with(".log")
+        });
+    legacy_preferences().into_iter().chain(logs).collect()
+}
+
 fn configuration_directory() -> Option<PathBuf> {
     if cfg!(windows) {
         dirs::data_local_dir()
@@ -259,10 +293,7 @@ pub fn load_preferences(path: &Path) -> Value {
         serde_json::from_slice(&fs::read(file).ok()?).ok()
     };
     // Match the legacy location once, then save into the Rust store.
-    let raw = load(path).or_else(|| {
-        configuration_directory()
-            .and_then(|dir| load(&dir.join("NuvelStudio").join("preferences.json")))
-    });
+    let raw = load(path).or_else(|| load(&legacy_preferences()?));
     preferences(&raw.unwrap_or(Value::Null))
 }
 

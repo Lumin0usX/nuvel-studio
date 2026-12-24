@@ -23,6 +23,7 @@ struct Inner {
     exit: CancellationToken,
     installed: Option<Installed>,
     updates: Updates,
+    startup_ready: Option<PathBuf>,
 }
 
 struct State {
@@ -68,6 +69,7 @@ impl Studio {
             preferences_path,
             updates: Updates::new(installed.clone(), stop.clone()),
             installed,
+            startup_ready: std::env::var_os(crate::install::STARTUP_READY).map(PathBuf::from),
             stop,
             exit: CancellationToken::new(),
         })))
@@ -229,6 +231,15 @@ impl Studio {
         self.0.exit.cancelled().await;
     }
 
+    #[cfg(feature = "desktop")]
+    pub async fn theme(&self) -> String {
+        let state = self.0.state.lock().await;
+        state.preferences["theme"]
+            .as_str()
+            .unwrap_or("dark")
+            .to_owned()
+    }
+
     /// The question to ask before closing, or `None` when no download would be lost.
     #[cfg(any(feature = "desktop", test))]
     pub async fn close_warning(&self) -> Option<String> {
@@ -262,7 +273,13 @@ impl Studio {
                 .0
                 .translations
                 .payload(first().as_str().context("Invalid language")?),
-            "snapshot" => Ok(self.snapshot(first().as_str()).await),
+            "snapshot" => {
+                // The interface has loaded its scripts and reached the backend.
+                if let Some(path) = &self.0.startup_ready {
+                    let _ = std::fs::write(path, []);
+                }
+                Ok(self.snapshot(first().as_str()).await)
+            }
             "start_download" => self.start_download(first().clone()).await,
             "cancel_download" => {
                 let mut state = self.0.state.lock().await;

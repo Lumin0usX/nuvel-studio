@@ -112,18 +112,30 @@ fn main() -> Result<()> {
         }
         Some("--verify-install") => return install::verify_current(),
         Some("--apply-maintenance") => {
-            return install::apply(&PathBuf::from(
+            let result = install::apply(&PathBuf::from(
                 arguments.get(2).context("Missing maintenance plan.")?,
-            ))
+            ));
+            // The app has already closed, so nothing else can report this.
+            #[cfg(feature = "desktop")]
+            if let Err(error) = &result {
+                let causes: Vec<_> = error.chain().map(ToString::to_string).collect();
+                dialog::error(&format!(
+                    "NÜVEL Studio could not finish updating or uninstalling.\n\n{}",
+                    causes.join("\n")
+                ));
+            }
+            return result;
         }
         _ => {}
     }
     let result = launch();
     #[cfg(feature = "desktop")]
     if let Err(error) = &result {
-        let native = !arguments
-            .iter()
-            .any(|arg| arg == "--version" || arg == "--no-open" || arg == "--browser");
+        // The update helper reports its own failure after restoring the old app.
+        let native = std::env::var_os(install::STARTUP_READY).is_none()
+            && !arguments
+                .iter()
+                .any(|arg| arg == "--version" || arg == "--no-open" || arg == "--browser");
         if native {
             report_startup_failure(error);
         }
@@ -282,11 +294,32 @@ fn native_window(address: &str, app: app::Studio, handle: tokio::runtime::Handle
     let window = WindowBuilder::new()
         .with_title("NÜVEL Studio")
         .with_inner_size(LogicalSize::new(1240, 780))
-        .with_min_inner_size(LogicalSize::new(780, 640))
-        .build(&events)?;
+        .with_min_inner_size(LogicalSize::new(780, 640));
+    #[cfg(windows)]
+    let window = {
+        use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
+        use tao::window::Icon;
+        // build.rs embeds the icon as resource 1.
+        let icon = |size| Icon::from_resource(1, Some(tao::dpi::PhysicalSize::new(size, size)));
+        window
+            .with_window_icon(icon(32).ok())
+            .with_taskbar_icon(icon(256).ok())
+    };
+    let window = window.build(&events)?;
+    let light = match handle.block_on(app.theme()).as_str() {
+        "light" => true,
+        "system" => window.theme() == tao::window::Theme::Light,
+        _ => false,
+    };
     let origin = address.split('#').next().unwrap_or(address).to_owned();
     let builder = wry::WebViewBuilder::new_with_web_context(&mut context)
         .with_url(address)
+        // Match --canvas in studio.css, so the window does not flash white first.
+        .with_background_color(if light {
+            (0xf2, 0xf3, 0xf6, 0xff)
+        } else {
+            (0x0d, 0x10, 0x16, 0xff)
+        })
         .with_navigation_handler(move |url| url.starts_with(&origin));
     #[cfg(target_os = "linux")]
     let webview = {

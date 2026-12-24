@@ -19,6 +19,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 const MARKER: &str = ".nuvel-rust-install.json";
+/// Names the file a newly installed version creates once its interface works.
+pub const STARTUP_READY: &str = "NUVEL_STARTUP_READY";
 const MAX_PACKAGE_FILES: usize = 16_384;
 const MAX_UNPACKED: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -132,8 +134,9 @@ impl Installed {
     }
 
     fn launch_helper(&self, operation: Operation, stage: Option<PathBuf>) -> Result<()> {
+        maintenance::remove_finished_helpers(&std::env::temp_dir());
         let helper = tempfile::Builder::new()
-            .prefix("nuvel-maintenance-")
+            .prefix(maintenance::HELPER_PREFIX)
             .tempdir()?;
         let program = helper.path().join(if cfg!(windows) {
             "maintain.exe"
