@@ -429,24 +429,39 @@ async fn choose_path(directory: bool) -> Result<Value> {
     };
     #[cfg(windows)]
     let mut command = {
-        let mut command = tokio::process::Command::new("powershell.exe");
         let picker = if directory {
             "Add-Type -AssemblyName System.Windows.Forms; $p=New-Object Windows.Forms.FolderBrowserDialog; if ($p.ShowDialog() -eq 'OK') { $p.SelectedPath }"
         } else {
             "Add-Type -AssemblyName System.Windows.Forms; $p=New-Object Windows.Forms.OpenFileDialog; $p.Filter='Cookies (*.txt)|*.txt'; if ($p.ShowDialog() -eq 'OK') { $p.FileName }"
         };
-        command.args(["-NoProfile", "-STA", "-Command", picker]);
-        command
+        powershell(picker)
     };
     let output = command
         .output()
         .await
         .context("The system file chooser is unavailable. Enter the path in Settings.")?;
-    Ok(if output.status.success() {
-        json!({"path":String::from_utf8_lossy(&output.stdout).trim_end_matches(['\r', '\n'])})
-    } else {
-        json!({"path":""})
-    })
+    Ok(json!({"path":chosen_path(&output)}))
+}
+
+#[cfg(windows)]
+fn powershell(script: &str) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("powershell.exe");
+    // Windows PowerShell writes redirected output in the OEM code page, which
+    // replaces Thai and other characters with question marks.
+    let script =
+        format!("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {script}");
+    command.args(["-NoProfile", "-STA", "-Command", &script]);
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    command
+}
+
+fn chosen_path(output: &std::process::Output) -> String {
+    if !output.status.success() {
+        return String::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .trim_end_matches(['\r', '\n'])
+        .to_owned()
 }
 
 fn merge(target: &mut Value, update: &Value) {
@@ -462,6 +477,20 @@ fn merge(target: &mut Value, update: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn the_windows_picker_keeps_thai_and_accented_paths() {
+        // Built from code points so only the picker's output encoding is tested.
+        let output = powershell(
+            "'C:\\' + [char]0x0E44 + [char]0x0E17 + [char]0x0E22 + '\\caf' + [char]0xE9",
+        )
+        .output()
+        .await
+        .unwrap();
+        assert_eq!(chosen_path(&output), "C:\\ไทย\\café");
+    }
+
     #[test]
     fn ninegag_uses_the_cli_extractor_name() {
         let mut catalog = json!([{"slug":"ninegag","audio_status":"supported","video_status":"supported","image_status":"unsupported"}]);
