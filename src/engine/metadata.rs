@@ -64,6 +64,8 @@ pub async fn metadata(request: MetadataRequest, stop: &CancellationToken) -> Res
     let resolutions = formats
         .iter()
         .filter_map(|value| value["height"].as_u64())
+        // Audio formats can report a height of zero.
+        .filter(|height| *height > 0)
         .collect::<std::collections::BTreeSet<_>>();
     let extensions = formats
         .iter()

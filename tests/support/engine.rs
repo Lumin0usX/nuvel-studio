@@ -59,6 +59,10 @@ fn main() {
         return;
     }
     if args.iter().any(|arg| arg == "--dump-single-json") {
+        if args.last().unwrap().contains("watch") {
+            println!("{{\"title\":\"Fixture clip\",\"formats\":[{{\"ext\":\"mp3\",\"height\":0}},{{\"ext\":\"mp4\",\"height\":720}}]}}");
+            return;
+        }
         println!("{{\"_type\":\"playlist\",\"title\":\"Fixture list\",\"entries\":[]}}");
         return;
     }

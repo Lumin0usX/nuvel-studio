@@ -578,6 +578,10 @@ async fn unavailable_previews_and_missing_folders_are_reported() {
             json!({"unavailable":true,"detail":detail})
         );
     }
+    let link = "https://www.youtube.com/watch?v=fixture";
+    let preview = api.call("analyze_url", json!([{"url":link}])).await;
+    assert_eq!(preview["title"], "Fixture clip");
+    assert_eq!(preview["resolutions"], json!([720]));
     let missing = work.path().join("missing");
     assert_eq!(
         api.call("save_preferences", json!([{"folder":missing}]))
