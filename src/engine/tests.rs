@@ -83,7 +83,7 @@ async fn extensionless_images_work_without_an_image_content_type_or_external_eng
     let server = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut request = [0; 4096];
-        socket.read(&mut request).await.unwrap();
+        assert!(socket.read(&mut request).await.unwrap() > 0);
         let image = include_bytes!("../../ui/brand/favicon-32.png");
         socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",image.len()).as_bytes()).await.unwrap();
         socket.write_all(image).await.unwrap();
@@ -116,7 +116,7 @@ async fn oversized_image_headers_are_rejected_before_creating_a_file() {
     let server = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut request = [0; 4096];
-        socket.read(&mut request).await.unwrap();
+        assert!(socket.read(&mut request).await.unwrap() > 0);
         socket
             .write_all(
                 format!(

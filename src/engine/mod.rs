@@ -20,7 +20,7 @@ pub use process::{engine_output, tool};
 pub use request::{parse_url, JobRequest, MetadataRequest, Mode};
 
 use crate::files;
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, Result};
 use auth::direct_cookies;
 use conversion::{normalize_video, resize_image};
 use direct::{direct_filename, download_direct, image_post_host, DirectSource, NotImage};

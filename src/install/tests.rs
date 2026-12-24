@@ -9,8 +9,9 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 fn fixture(path: &Path) -> Installed {
+    fs::create_dir_all(path).unwrap();
     let app = Installed {
-        root: path.to_owned(),
+        root: path.canonicalize().unwrap(),
     };
     fs::create_dir_all(app.ui()).unwrap();
     fs::write(app.ui().join("index.html"), "ui").unwrap();
@@ -56,6 +57,7 @@ fn local_release_archive_round_trips_and_generates_a_manifest() {
     assert_eq!(asset["sha256"].as_str().unwrap().len(), 64);
     let target = dir.path().join("extracted");
     fs::create_dir(&target).unwrap();
+    let target = target.canonicalize().unwrap();
     let file = output.join(asset["name"].as_str().unwrap());
     let root = extract(&file, &target, &CancellationToken::new()).unwrap();
     Installed { root }

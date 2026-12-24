@@ -417,7 +417,7 @@ async fn completed_video_and_audio_survive_engine_failure_and_cancellation() {
             if behavior == "cancel" {
                 let deadline = Instant::now() + Duration::from_secs(10);
                 while !run.join("engine-ready").is_file()
-                    || api.call("snapshot", json!([])).await["percent"].as_u64() != Some(100)
+                    || api.call("snapshot", json!([])).await["percent"].as_f64() != Some(100.0)
                 {
                     assert!(
                         Instant::now() < deadline,
