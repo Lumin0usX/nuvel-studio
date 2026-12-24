@@ -150,7 +150,6 @@ pub(super) async fn normalize_video(
 pub(super) async fn resize_image(
     path: PathBuf,
     stage: &Path,
-    _index: usize,
     quality: &str,
     cancel: &CancellationToken,
 ) -> Result<PathBuf> {

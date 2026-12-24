@@ -223,15 +223,7 @@ pub async fn download(
         }
         let file = match request.mode {
             Mode::Image if request.quality != "best" && failure.is_none() => {
-                match resize_image(
-                    file.clone(),
-                    staging.path(),
-                    index,
-                    &request.quality,
-                    cancel,
-                )
-                .await
-                {
+                match resize_image(file.clone(), staging.path(), &request.quality, cancel).await {
                     Ok(resized) => resized,
                     Err(error) => {
                         // Keep the completed original even when conversion fails.

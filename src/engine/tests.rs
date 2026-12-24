@@ -181,7 +181,6 @@ async fn apng_resize_keeps_frames_and_never_reuses_the_input_path() {
     let output = resize_image(
         source.clone(),
         stage.path(),
-        0,
         "640",
         &CancellationToken::new(),
     )
