@@ -4,9 +4,9 @@ A desktop downloader for video, audio, and images, built with Rust.
 
 ## Get started
 
-Install [Rust](https://rustup.rs/) to build from source. Direct image links, including extensionless links, use the Rust downloader. For media sites and conversion, install `yt-dlp`, `gallery-dl`, and `ffmpeg`. macOS video downloads use FFmpeg to prepare QuickTime-compatible H.264/AAC MP4.
+On macOS and Linux, install [Rust](https://rustup.rs/) first. Direct image links, including extensionless links, use the Rust downloader. For media sites and conversion, install `yt-dlp`, `gallery-dl`, and `ffmpeg`. macOS video downloads use FFmpeg to prepare QuickTime-compatible H.264/AAC MP4.
 
-- **Windows** — Run `build_windows.bat`. [Windows setup](README-Windows.md)
+- **Windows** — Double-click `install.bat`. It asks before installing anything that is missing, builds the app and creates a shortcut. [Windows setup](README-Windows.md)
 - **macOS** — Run `./build_macos.command`. [macOS setup](README-macOS.md)
 - **Linux** — Run `./install-linux.sh` with GTK3 and WebKitGTK 4.1 development libraries installed. For a browser window, run `cargo run --locked --release -- --browser`.
 
@@ -16,7 +16,7 @@ To include engines in a portable copy, set `NUVEL_ENGINE_DIR` to a prepared dire
 
 Existing Python checkouts and installed Python apps need a one-time Rust installation. Install Rust, update a clean source checkout with Git, then run the native builder. The application and current updater are Rust; third-party engines may contain their own Python runtime. See [migration details](MIGRATION.md).
 
-[GPL-3.0-only](LICENSE) · [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Verification](RECHECK-REFACTOR.md) · [Release status](legal/AUDIT.md)
+[GPL-3.0-only](LICENSE) · [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Verification](VERIFICATION.md) · [Release status](legal/AUDIT.md)
 
 ## Interface languages
 

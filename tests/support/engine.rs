@@ -58,6 +58,25 @@ fn main() {
         std::fs::copy(input, args.last().unwrap()).unwrap();
         return;
     }
+    if args.iter().any(|arg| arg == "--dump-single-json") {
+        if args.last().unwrap().contains("watch") {
+            println!("{{\"title\":\"Fixture clip\",\"formats\":[{{\"ext\":\"mp3\",\"height\":0}},{{\"ext\":\"mp4\",\"height\":720}}]}}");
+            return;
+        }
+        println!("{{\"_type\":\"playlist\",\"title\":\"Fixture list\",\"entries\":[]}}");
+        return;
+    }
+    if behavior == "error-line" {
+        eprintln!("WARNING: [fixture] ignored private-warning");
+        eprintln!("ERROR: [fixture] clip: Unable to download https://media.example.invalid/x?token=synthetic-secret: HTTP Error 410: Gone");
+        std::process::exit(1);
+    }
+    if behavior == "converting" {
+        println!("nuvel-title:\"Fixture \\u0e44\\u0e17\\u0e22\"");
+        println!("nuvel-post:started:Merger");
+        std::io::stdout().flush().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
     let images = args.iter().any(|arg| arg == "-D");
     let work = if images {
         PathBuf::from(&args[args.iter().position(|arg| arg == "-D").unwrap() + 1])
@@ -78,6 +97,10 @@ fn main() {
         std::fs::copy(image, work.join("finished.png")).unwrap();
         std::fs::write(work.join("unfinished.png.part"), b"incomplete").unwrap();
         println!("nuvel-image:{}", work.join("finished.png").display());
+        if behavior == "album" {
+            std::fs::copy(work.join("finished.png"), work.join("second.png")).unwrap();
+            println!("nuvel-image:{}", work.join("second.png").display());
+        }
     } else {
         let extension = if args.iter().any(|arg| arg == "-x") {
             "m4a"

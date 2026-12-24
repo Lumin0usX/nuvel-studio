@@ -19,6 +19,46 @@ struct Cookie {
     value: String,
 }
 
+impl Cookie {
+    /// Read one record and its expiry. Zero, negative and empty mean a session.
+    fn parse(line: &str) -> Option<(Self, i64)> {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [domain, subdomains, path, secure, expires, name, value] = fields[..] else {
+            return None;
+        };
+        let flag = |text| match text {
+            "TRUE" => Some(true),
+            "FALSE" => Some(false),
+            _ => None,
+        };
+        // Chromium exports can contain fractional seconds.
+        let expires = match expires.split('.').next() {
+            None | Some("") => 0,
+            Some(seconds) => seconds.parse().ok()?,
+        };
+        let domain = domain
+            .trim_start_matches('.')
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        let token = |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte);
+        let valid = !domain.is_empty()
+            && path.starts_with('/')
+            && !name.is_empty()
+            && name.bytes().all(token)
+            // A separator would add another cookie to the request header.
+            && value.bytes().all(|byte| (0x20..0x7f).contains(&byte) && byte != b';');
+        let cookie = Self {
+            domain,
+            subdomains: flag(subdomains)?,
+            path: path.into(),
+            secure: flag(secure)?,
+            name: name.into(),
+            value: value.into(),
+        };
+        valid.then_some((cookie, expires))
+    }
+}
+
 fn domain_matches(host: &str, domain: &str, subdomains: bool) -> bool {
     host == domain
         || (subdomains
@@ -36,7 +76,7 @@ impl ScopedCookies {
         if bytes.len() as u64 > MAX_COOKIE_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "The cookies file exceeds the size limit.",
+                "Could not read cookies.txt within the 4 MB limit.",
             ));
         }
         let text = std::str::from_utf8(&bytes).map_err(|_| {
@@ -53,63 +93,32 @@ impl ScopedCookies {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
-            .as_secs();
+            .as_secs() as i64;
         let mut cookies = Vec::new();
+        let (mut readable, mut malformed) = (false, false);
         for line in text.lines() {
             let line = line.strip_prefix("#HttpOnly_").unwrap_or(line);
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let fields: Vec<_> = line.split('\t').collect();
-            let invalid = || {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Invalid Netscape cookies file. Cookie contents omitted.",
-                )
-            };
-            if fields.len() != 7 {
-                return Err(invalid());
-            }
-            let domain = fields[0]
-                .trim_start_matches('.')
-                .trim_end_matches('.')
-                .to_ascii_lowercase();
-            let subdomains = match fields[1] {
-                "TRUE" => true,
-                "FALSE" => false,
-                _ => return Err(invalid()),
-            };
-            let secure = match fields[3] {
-                "TRUE" => true,
-                "FALSE" => false,
-                _ => return Err(invalid()),
-            };
-            let expires: u64 = fields[4].parse().map_err(|_| invalid())?;
-            if domain.is_empty()
-                || !domain_matches(&source_host, &domain, subdomains)
-                || (expires != 0 && expires <= now)
-            {
+            // Browser extensions export some records other tools cannot read.
+            // One of them must not reject the cookies this source needs.
+            let Some((cookie, expires)) = Cookie::parse(line) else {
+                malformed = true;
                 continue;
-            }
-            if !fields[2].starts_with('/')
-                || fields[5].is_empty()
-                || fields[5].bytes().any(|byte| {
-                    !byte.is_ascii_alphanumeric() && !b"!#$%&'*+-.^_`|~".contains(&byte)
-                })
-                || fields[6].bytes().any(|byte| {
-                    !(0x21..0x7f).contains(&byte) || matches!(byte, b';' | b',' | b'"' | b'\\')
-                })
+            };
+            readable = true;
+            if domain_matches(&source_host, &cookie.domain, cookie.subdomains)
+                && (expires <= 0 || expires > now)
             {
-                return Err(invalid());
+                cookies.push(cookie);
             }
-            cookies.push(Cookie {
-                domain,
-                subdomains,
-                secure,
-                path: fields[2].into(),
-                name: fields[5].into(),
-                value: fields[6].into(),
-            });
+        }
+        if malformed && !readable {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid Netscape cookies file. Cookie contents omitted.",
+            ));
         }
         Ok(Self(cookies))
     }
@@ -180,6 +189,24 @@ mod tests {
             .header("media.example.invalid", "/private/file", false)
             .is_none());
         assert!(jar.header("notexample.invalid", "/", true).is_none());
+    }
+
+    #[test]
+    fn one_unreadable_record_does_not_reject_the_other_cookies() {
+        let jar = ScopedCookies::parse(
+            concat!(
+                "broken extension line\n",
+                "example.invalid\tFALSE\t/\tTRUE\t0\tinjected\tx; other=bad\n",
+                "example.invalid\tFALSE\t/\tTRUE\t99999999999.25\tquoted\t\"a,b\"\n",
+                "example.invalid\tFALSE\t/\tTRUE\t\tsession\tsynthetic\n",
+            ),
+            "example.invalid",
+        )
+        .unwrap();
+        assert_eq!(
+            jar.header("example.invalid", "/", true).as_deref(),
+            Some("quoted=\"a,b\"; session=synthetic")
+        );
     }
 
     #[test]

@@ -17,6 +17,9 @@ const MEDIA_EXTENSIONS: &[&str] = &[
     "jxl", "ico",
 ];
 
+const INVALID_NAME: &str =
+    r#"Use a file name without folders or these characters: < > : " / \ | ? *"#;
+
 pub fn literal_name(name: &str) -> Result<String> {
     let normalized: String = name.trim().nfc().collect();
     let mut name = normalized.as_str();
@@ -24,7 +27,7 @@ pub fn literal_name(name: &str) -> Result<String> {
         return Ok(String::new());
     }
     if name.chars().any(invalid_character) || name.ends_with('.') {
-        bail!("Use a file name without folders or reserved characters.");
+        bail!(INVALID_NAME);
     }
     while let Some((stem, extension)) = name.rsplit_once('.') {
         if !MEDIA_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()) {
@@ -32,8 +35,11 @@ pub fn literal_name(name: &str) -> Result<String> {
         }
         name = stem.trim_end();
     }
-    if name.is_empty() || name.ends_with('.') || name.len() > 160 || reserved_name(name) {
-        bail!("Choose a shorter, valid file name.");
+    if name.is_empty() || name.ends_with('.') || reserved_name(name) {
+        bail!(INVALID_NAME);
+    }
+    if name.len() > 160 {
+        bail!("The file name is too long. Choose a shorter name.");
     }
     Ok(name.to_owned())
 }
@@ -167,7 +173,7 @@ pub fn publish(
             }
         }
     }
-    bail!("Too many files already have this name.")
+    bail!("Too many files with this name. Choose another file name.")
 }
 
 fn truncate_utf8(value: &str, max: usize) -> &str {
@@ -178,6 +184,49 @@ fn truncate_utf8(value: &str, max: usize) -> &str {
     &value[..boundary]
 }
 
+/// A readable form of a canonical path, which Windows prefixes with `\\?\`.
+pub fn display(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{share}")
+    } else {
+        text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
+    }
+}
+
+/// Follow the shell shorthand for the home folder in typed paths.
+pub fn expand_home(path: &Path) -> PathBuf {
+    match (path.strip_prefix("~"), dirs::home_dir()) {
+        (Ok(rest), Some(home)) if rest.as_os_str().is_empty() => home,
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.to_owned(),
+    }
+}
+
+/// Dot-prefixed folders are hidden everywhere except in Windows Explorer.
+/// Staying visible is harmless, so failures are ignored.
+pub fn hide(path: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetFileAttributesW(path: *const u16, attributes: u32) -> i32;
+        }
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: the path is a live, null-terminated UTF-16 string.
+        unsafe { SetFileAttributesW(path.as_ptr(), FILE_ATTRIBUTE_HIDDEN) };
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
+/// Browser data of the desktop window (Windows only).
+pub const WEBVIEW_FOLDER: &str = "nuvel-webview";
+/// The most recent startup failure.
+pub const STARTUP_LOG: &str = "nuvel-startup.log";
+
 pub fn preferences_path() -> PathBuf {
     std::env::var_os("NUVEL_PREFERENCES")
         .map(PathBuf::from)
@@ -187,6 +236,45 @@ pub fn preferences_path() -> PathBuf {
                 .join("NuvelStudio")
                 .join("rust-preferences.json")
         })
+}
+
+/// A path beside the preferences, always outside the sealed installation folder.
+pub fn data_path(name: &str) -> io::Result<PathBuf> {
+    std::path::absolute(preferences_path().with_file_name(name))
+}
+
+fn legacy_preferences() -> Option<PathBuf> {
+    Some(
+        configuration_directory()?
+            .join("NuvelStudio")
+            .join("preferences.json"),
+    )
+}
+
+/// Settings and logs of the Python version. Settings left behind would return
+/// with the next installation. A relocated store does not own these files.
+pub fn legacy_data() -> Vec<PathBuf> {
+    if std::env::var_os("NUVEL_PREFERENCES").is_some() {
+        return Vec::new();
+    }
+    let logs = if cfg!(windows) {
+        dirs::data_local_dir().map(|dir| dir.join("NuvelStudio/logs"))
+    } else if cfg!(target_os = "macos") {
+        dirs::home_dir().map(|dir| dir.join("Library/Logs/NuvelStudio"))
+    } else {
+        dirs::home_dir().map(|dir| dir.join(".local/state/NuvelStudio/logs"))
+    };
+    let logs = logs
+        .and_then(|folder| fs::read_dir(folder).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            name.starts_with("studio-") && name.ends_with(".log")
+        });
+    legacy_preferences().into_iter().chain(logs).collect()
 }
 
 fn configuration_directory() -> Option<PathBuf> {
@@ -205,10 +293,7 @@ pub fn load_preferences(path: &Path) -> Value {
         serde_json::from_slice(&fs::read(file).ok()?).ok()
     };
     // Match the legacy location once, then save into the Rust store.
-    let raw = load(path).or_else(|| {
-        configuration_directory()
-            .and_then(|dir| load(&dir.join("NuvelStudio").join("preferences.json")))
-    });
+    let raw = load(path).or_else(|| load(&legacy_preferences()?));
     preferences(&raw.unwrap_or(Value::Null))
 }
 
@@ -249,7 +334,8 @@ pub fn preferences(input: &Value) -> Value {
     }
     if let Some(folder) = input["folder"]
         .as_str()
-        .filter(|path| Path::new(path).is_dir())
+        .map(|path| expand_home(Path::new(path)))
+        .filter(|path| path.is_dir())
     {
         result["folder"] = json!(folder);
     }
@@ -296,6 +382,37 @@ mod tests {
                 .all(|group| group.len() == 4
                     && group.bytes().all(|byte| byte.is_ascii_alphanumeric())));
         }
+    }
+
+    #[test]
+    fn shown_paths_hide_the_windows_verbatim_prefix() {
+        for (path, shown) in [
+            (r"\\?\C:\ไทย", r"C:\ไทย"),
+            (r"\\?\UNC\server\share", r"\\server\share"),
+            ("/home/user", "/home/user"),
+        ] {
+            assert_eq!(display(Path::new(path)), shown);
+        }
+    }
+
+    #[test]
+    fn typed_home_shorthand_is_expanded() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(expand_home(Path::new("~/clips")), home.join("clips"));
+        assert_eq!(expand_home(Path::new("~")), home);
+        assert_eq!(expand_home(Path::new("~other")), Path::new("~other"));
+        let saved = preferences(&json!({"folder":"~"}));
+        assert_eq!(saved["folder"], json!(home));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn staging_folders_are_hidden_in_explorer() {
+        use std::os::windows::fs::MetadataExt;
+        let folder = tempfile::tempdir().unwrap();
+        hide(folder.path());
+        let attributes = folder.path().metadata().unwrap().file_attributes();
+        assert_eq!(attributes & 0x2, 0x2);
     }
 
     #[test]

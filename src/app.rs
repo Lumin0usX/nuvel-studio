@@ -23,6 +23,7 @@ struct Inner {
     exit: CancellationToken,
     installed: Option<Installed>,
     updates: Updates,
+    startup_ready: Option<PathBuf>,
 }
 
 struct State {
@@ -68,6 +69,7 @@ impl Studio {
             preferences_path,
             updates: Updates::new(installed.clone(), stop.clone()),
             installed,
+            startup_ready: std::env::var_os(crate::install::STARTUP_READY).map(PathBuf::from),
             stop,
             exit: CancellationToken::new(),
         })))
@@ -117,7 +119,7 @@ impl Studio {
 
     async fn start_download(&self, input: Value) -> Result<Value> {
         let mut request = serde_json::from_value::<engine::JobRequest>(input)
-            .context("Invalid download settings.")?;
+            .context("Invalid download options")?;
         let url = request.validate()?;
         let mut state = self.0.state.lock().await;
         if self.0.stop.is_cancelled() || self.0.exit.is_cancelled() {
@@ -129,7 +131,7 @@ impl Studio {
         let source = url.host_str().unwrap_or("media").to_owned();
         state.job = json!({
             "phase":"connecting","percent":0,"title":source,"detail":"กำลังอ่านข้อมูล","source":source,
-            "folder":request.folder,"mode":request.mode.name(),"quality":request.quality,"quality_label":request.quality_label(),
+            "folder":files::display(&request.folder),"mode":request.mode.name(),"quality":request.quality,"quality_label":request.quality_label(),
             "url":request.url,"history_id":"","image_count":0,"retained_count":0,"progress_known":false,"error":"","speed":"","eta":""
         });
         let app = self.clone();
@@ -192,7 +194,7 @@ impl Studio {
                         .into_owned()
                 };
                 let id = Uuid::new_v4().to_string();
-                let entry = json!({"id":id,"title":title,"mode":request.mode.name(),"folder":request.folder,
+                let entry = json!({"id":id,"title":title,"mode":request.mode.name(),"folder":files::display(&request.folder),
                     "source":state.job["source"],"status":"done","quality":request.quality,
                     "quality_label":request.quality_label(),"time":Zoned::now().strftime("%H:%M").to_string()});
                 state.history.insert(0, entry);
@@ -205,20 +207,20 @@ impl Studio {
                     "image_count":if request.mode == engine::Mode::Image { retained } else { 0 }})
             }
             Err(error) => {
-                let message = if error.is::<engine::SavedFiles>() {
-                    error
-                        .chain()
-                        .skip(1)
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(": ")
-                } else {
-                    format!("{error:#}")
-                };
+                // The saved-file receipt is counted above, not shown. One line per
+                // cause lets the interface translate each of them.
+                let message = error
+                    .chain()
+                    .skip(usize::from(error.is::<engine::SavedFiles>()))
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 json!({"phase":"error","detail":"ดาวน์โหลดไม่สำเร็จ","retained_count":retained,
                     "image_count":if request.mode == engine::Mode::Image { retained } else { 0 },"error":message})
             }
-            Ok(_) => json!({"phase":"error","error":"The media engine returned no files."}),
+            Ok(_) => {
+                json!({"phase":"error","error":"The media engine returned no supported files."})
+            }
         };
         merge(&mut state.job, &delta);
         merge(&mut state.job, &json!({"speed":"","eta":""}));
@@ -229,6 +231,29 @@ impl Studio {
         self.0.exit.cancelled().await;
     }
 
+    #[cfg(feature = "desktop")]
+    pub async fn theme(&self) -> String {
+        let state = self.0.state.lock().await;
+        state.preferences["theme"]
+            .as_str()
+            .unwrap_or("dark")
+            .to_owned()
+    }
+
+    /// The question to ask before closing, or `None` when no download would be lost.
+    #[cfg(any(feature = "desktop", test))]
+    pub async fn close_warning(&self) -> Option<String> {
+        let state = self.0.state.lock().await;
+        state.active.as_ref()?;
+        let language = state.preferences["language"].as_str().unwrap_or("th");
+        Some(
+            self.0
+                .translations
+                .text(language, "ปิดแอปและหยุดงานนี้หรือไม่?")
+                .to_owned(),
+        )
+    }
+
     pub async fn shutdown(&self) {
         self.0.stop.cancel();
         let worker = self.0.state.lock().await.worker.take();
@@ -237,19 +262,24 @@ impl Studio {
         }
     }
 
-    fn request_exit(&self) {
+    pub fn request_exit(&self) {
         self.0.exit.cancel();
     }
 
     pub async fn invoke(&self, method: &str, arguments: Vec<Value>) -> Result<Value> {
         let first = || arguments.first().unwrap_or(&Value::Null);
         match method {
-            "translations" => self.0.translations.payload(
-                first()
-                    .as_str()
-                    .context("Choose a supported interface language.")?,
-            ),
-            "snapshot" => Ok(self.snapshot(first().as_str()).await),
+            "translations" => self
+                .0
+                .translations
+                .payload(first().as_str().context("Invalid language")?),
+            "snapshot" => {
+                // The interface has loaded its scripts and reached the backend.
+                if let Some(path) = &self.0.startup_ready {
+                    let _ = std::fs::write(path, []);
+                }
+                Ok(self.snapshot(first().as_str()).await)
+            }
             "start_download" => self.start_download(first().clone()).await,
             "cancel_download" => {
                 let mut state = self.0.state.lock().await;
@@ -261,9 +291,18 @@ impl Studio {
                 Ok(json!({"ok":true}))
             }
             "analyze_url" => {
-                engine::metadata(serde_json::from_value(first().clone())?, &self.0.stop).await
+                engine::metadata(
+                    serde_json::from_value(first().clone()).context("Invalid link data")?,
+                    &self.0.stop,
+                )
+                .await
             }
             "save_preferences" => {
+                if let Some(folder) = first()["folder"].as_str() {
+                    if !files::expand_home(Path::new(folder)).is_dir() {
+                        anyhow::bail!("เลือกโฟลเดอร์ปลายทางที่มีอยู่ก่อน");
+                    }
+                }
                 let prefs = files::preferences(first());
                 let mut state = self.0.state.lock().await;
                 files::save_preferences(&self.0.preferences_path, &prefs)?;
@@ -271,7 +310,7 @@ impl Studio {
                 Ok(json!({"ok":true}))
             }
             "remove_history" => {
-                let id = first().as_str().context("A history ID is required.")?;
+                let id = first().as_str().context("History record ID not found")?;
                 self.0
                     .state
                     .lock()
@@ -284,7 +323,7 @@ impl Studio {
                 let folder = first()
                     .as_str()
                     .filter(|path| !path.is_empty())
-                    .context("Choose a folder first.")?;
+                    .context("Choose an existing output folder first")?;
                 if !Path::new(folder).is_dir() {
                     anyhow::bail!("ไม่พบโฟลเดอร์นี้");
                 }
@@ -429,24 +468,40 @@ async fn choose_path(directory: bool) -> Result<Value> {
     };
     #[cfg(windows)]
     let mut command = {
-        let mut command = tokio::process::Command::new("powershell.exe");
         let picker = if directory {
             "Add-Type -AssemblyName System.Windows.Forms; $p=New-Object Windows.Forms.FolderBrowserDialog; if ($p.ShowDialog() -eq 'OK') { $p.SelectedPath }"
         } else {
             "Add-Type -AssemblyName System.Windows.Forms; $p=New-Object Windows.Forms.OpenFileDialog; $p.Filter='Cookies (*.txt)|*.txt'; if ($p.ShowDialog() -eq 'OK') { $p.FileName }"
         };
-        command.args(["-NoProfile", "-STA", "-Command", picker]);
-        command
+        powershell(picker)
     };
-    let output = command
-        .output()
-        .await
-        .context("The system file chooser is unavailable. Enter the path in Settings.")?;
-    Ok(if output.status.success() {
-        json!({"path":String::from_utf8_lossy(&output.stdout).trim_end_matches(['\r', '\n'])})
+    let output = command.output().await.context(if directory {
+        "Enter a folder path in the output field"
     } else {
-        json!({"path":""})
-    })
+        "Enter the path to cookies.txt in the field"
+    })?;
+    Ok(json!({"path":chosen_path(&output)}))
+}
+
+#[cfg(windows)]
+fn powershell(script: &str) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("powershell.exe");
+    // Windows PowerShell writes redirected output in the OEM code page, which
+    // replaces Thai and other characters with question marks.
+    let script =
+        format!("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {script}");
+    command.args(["-NoProfile", "-STA", "-Command", &script]);
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    command
+}
+
+fn chosen_path(output: &std::process::Output) -> String {
+    if !output.status.success() {
+        return String::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .trim_end_matches(['\r', '\n'])
+        .to_owned()
 }
 
 fn merge(target: &mut Value, update: &Value) {
@@ -462,6 +517,35 @@ fn merge(target: &mut Value, update: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn the_windows_picker_keeps_thai_and_accented_paths() {
+        // Built from code points so only the picker's output encoding is tested.
+        let output = powershell(
+            "'C:\\' + [char]0x0E44 + [char]0x0E17 + [char]0x0E22 + '\\caf' + [char]0xE9",
+        )
+        .output()
+        .await
+        .unwrap();
+        assert_eq!(chosen_path(&output), "C:\\ไทย\\café");
+    }
+
+    #[tokio::test]
+    async fn closing_asks_only_while_a_download_is_active() {
+        let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let app = Studio::new(&ui, None).unwrap();
+        assert_eq!(app.close_warning().await, None);
+        app.0.state.lock().await.active = Some(CancellationToken::new());
+        for (language, question) in [
+            ("en", "Close the app and stop this download?"),
+            ("th", "ปิดแอปและหยุดงานนี้หรือไม่?"),
+        ] {
+            app.0.state.lock().await.preferences["language"] = json!(language);
+            assert_eq!(app.close_warning().await.as_deref(), Some(question));
+        }
+    }
+
     #[test]
     fn ninegag_uses_the_cli_extractor_name() {
         let mut catalog = json!([{"slug":"ninegag","audio_status":"supported","video_status":"supported","image_status":"unsupported"}]);

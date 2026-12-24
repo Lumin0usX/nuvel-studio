@@ -30,18 +30,10 @@ inclusion; required assets were not removed, regenerated or changed.
 - `app-icon.ico`: Windows 16/32/48/64/128/256 px representations.
 - `app-icon.icns`: macOS representations through 1024 px.
 
-Native icons are checked into source and passed explicitly to PyInstaller in
-both native builders. Builders check that brand files and icon resolutions are
-present. The authenticated browser fallback serves only the explicit brand
-asset allowlist in `branding.py`.
-
-Re-export ICO and ICNS from the checked-in PNG master with the existing Pillow
-dependency; no additional build dependency is required:
-
-```bash
-python build_brand_icons.py
-python branding.py
-```
+`build.rs` embeds the ICO in the Windows executable, and the macOS builder copies
+the ICNS into the app bundle. The local server in `src/web.rs` serves only files
+from `ui/brand`. No icon exporter is included; after changing the PNG master,
+export every listed ICO and ICNS size with an image tool.
 
 For a future vector revision, first render `ui/brand/favicon.svg` to the 1024 px
 master. For example, with Sharp available as a development tool:

@@ -582,7 +582,7 @@ function transferRow(item, isCurrent = false, compact = false) {
     body.append(node('p', 'transfer-meta', [item.speed, item.eta ? t('เหลือ ') + item.eta : '', bytesLabel(item.total_bytes), item.image_count ? item.image_count + t(' ภาพ') : ''].filter(Boolean).join(' · ')));
   }
   if (isCurrent && phase === 'error' && !compact) body.append(node('p', 'transfer-error', translateBackend(item.error || item.detail)));
-  if (isCurrent && ['processing','cancelled','cancelling'].includes(phase)) body.append(node('p', 'transfer-meta', translateBackend(item.detail || '')));
+  if (isCurrent && ['connecting','processing','cancelled','cancelling'].includes(phase)) body.append(node('p', 'transfer-meta', translateBackend(item.detail || '')));
   if (isCurrent && ['error','cancelled'].includes(phase) && item.retained_count > 0) body.append(node('p', 'transfer-meta', t('Saved {count} completed files in the destination folder.', {count: item.retained_count})));
   const right = node('div', 'transfer-right');
   const status = node('span', 'transfer-status', phase === 'downloading' && item.progress_known !== false ? Math.round(item.percent || 0) + '%' : phaseNames[phase]);

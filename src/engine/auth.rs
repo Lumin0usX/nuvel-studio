@@ -49,6 +49,24 @@ pub(super) fn apply_cookies(
     }
     Ok(None)
 }
+/// The engine matches one host exactly, or a domain and everything below it
+/// when it starts with a dot. Sign-in cookies usually belong to the parent
+/// domain; `ScopedCookies` then keeps only those valid for the source host.
+pub(super) fn browser_cookie_domain(host: &str) -> String {
+    let labels: Vec<_> = host.split('.').collect();
+    let address = host.starts_with('[') || host.parse::<std::net::Ipv4Addr>().is_ok();
+    if address || labels.len() < 2 {
+        return host.into();
+    }
+    // Country registries such as co.uk or or.th are not sites themselves.
+    let registry = labels.len() > 2
+        && labels[labels.len() - 1].len() == 2
+        && labels[labels.len() - 2].len() < 4;
+    format!(
+        ".{}",
+        labels[labels.len() - if registry { 3 } else { 2 }..].join(".")
+    )
+}
 pub(super) async fn direct_cookies(
     request: &JobRequest,
     url: &Url,
@@ -81,7 +99,7 @@ pub(super) async fn direct_cookies(
                     "extractor.netrc=false",
                     "--cookies-from-browser",
                 ])
-                .arg(format!("{browser}/{host}"))
+                .arg(format!("{browser}/{}", browser_cookie_domain(host)))
                 .arg("--cookies-export")
                 .arg(&path)
                 .args(["--", "noop"]);
@@ -98,7 +116,7 @@ pub(super) async fn direct_cookies(
             }
             result?;
             if !path.exists() {
-                bail!("Could not read browser cookies. Check the selected browser's permissions or use cookies.txt.");
+                bail!("Could not read cookies from the selected browser. Make sure it is installed and signed in (Safari needs Full Disk Access for this app in System Settings)");
             }
             Ok(Some(crate::cookies::ScopedCookies::load(&path, host)?))
         }

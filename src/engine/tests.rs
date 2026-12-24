@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright © 2026 Lumin0usX
 
-use super::auth::apply_cookies;
-use super::direct::{check_image_size, image_extension};
+use super::auth::{apply_cookies, browser_cookie_domain};
+use super::direct::{check_image_size, image_extension, platform_label};
 use super::*;
 use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -55,6 +55,33 @@ fn direct_image_detection_uses_bytes_and_restores_heif_and_unknown_host_probing(
 }
 
 #[test]
+fn generated_names_use_the_platform_instead_of_its_address() {
+    for (link, label) in [
+        ("https://m.youtube.com/watch?v=fixture", "YouTube"),
+        ("https://x.com/user/status/123450", "X"),
+        ("https://www.example.invalid/clip", "example.invalid"),
+        ("https://notyoutube.com/clip", "notyoutube.com"),
+    ] {
+        assert_eq!(platform_label(&Url::parse(link).unwrap()), label);
+    }
+}
+
+#[test]
+fn browser_cookies_include_the_parent_domain_of_a_media_host() {
+    for (host, domain) in [
+        ("i.example.com", ".example.com"),
+        ("example.com", ".example.com"),
+        ("img.example.co.uk", ".example.co.uk"),
+        ("cdn.shop.example.jp", ".example.jp"),
+        ("127.0.0.1", "127.0.0.1"),
+        ("[::1]", "[::1]"),
+        ("localhost", "localhost"),
+    ] {
+        assert_eq!(browser_cookie_domain(host), domain);
+    }
+}
+
+#[test]
 fn cookie_copies_live_outside_media_and_are_removed_after_use() {
     let work = tempfile::tempdir().unwrap();
     let source = work.path().join("source.txt");
@@ -83,7 +110,7 @@ async fn extensionless_images_work_without_an_image_content_type_or_external_eng
     let server = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut request = [0; 4096];
-        socket.read(&mut request).await.unwrap();
+        assert!(socket.read(&mut request).await.unwrap() > 0);
         let image = include_bytes!("../../ui/brand/favicon-32.png");
         socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",image.len()).as_bytes()).await.unwrap();
         socket.write_all(image).await.unwrap();
@@ -116,7 +143,7 @@ async fn oversized_image_headers_are_rejected_before_creating_a_file() {
     let server = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut request = [0; 4096];
-        socket.read(&mut request).await.unwrap();
+        assert!(socket.read(&mut request).await.unwrap() > 0);
         socket
             .write_all(
                 format!(
@@ -154,7 +181,6 @@ async fn apng_resize_keeps_frames_and_never_reuses_the_input_path() {
     let output = resize_image(
         source.clone(),
         stage.path(),
-        0,
         "640",
         &CancellationToken::new(),
     )

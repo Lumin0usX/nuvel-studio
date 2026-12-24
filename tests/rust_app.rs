@@ -417,7 +417,7 @@ async fn completed_video_and_audio_survive_engine_failure_and_cancellation() {
             if behavior == "cancel" {
                 let deadline = Instant::now() + Duration::from_secs(10);
                 while !run.join("engine-ready").is_file()
-                    || api.call("snapshot", json!([])).await["percent"].as_u64() != Some(100)
+                    || api.call("snapshot", json!([])).await["percent"].as_f64() != Some(100.0)
                 {
                     assert!(
                         Instant::now() < deadline,
@@ -449,4 +449,157 @@ async fn completed_video_and_audio_survive_engine_failure_and_cancellation() {
             studio.kill().await.unwrap();
         }
     }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn a_page_behind_an_mp4_link_is_left_to_the_media_engine() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    let destination = work.path().join("downloads");
+    tokio::fs::create_dir(&destination).await.unwrap();
+    let sources = Router::new().route("/page.mp4", get(|| async { "<!doctype html><video>" }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let source = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, sources).await.unwrap() });
+    let (mut studio, api) = launch(work.path(), &engines, "").await;
+    for link in ["page.mp4", "missing.mp4"] {
+        api.start(format!("{source}/{link}"), &destination, "video")
+            .await;
+        let result = api.wait_for(&["done", "error"]).await;
+        assert_eq!(result["phase"], "done", "{result}");
+    }
+    assert_eq!(names(&destination), ["finished (1).mp4", "finished.mp4"]);
+    studio.kill().await.unwrap();
+    server.abort();
+}
+
+#[tokio::test]
+async fn albums_number_every_generated_name_in_download_order() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    let (mut studio, api) = launch(work.path(), &engines, "album").await;
+    for (preset, name, expected) in [
+        ("custom", "trip", ["trip-001.png", "trip-002.png"]),
+        ("source", "", ["finished.png", "second.png"]),
+    ] {
+        let destination = work.path().join(preset);
+        tokio::fs::create_dir(&destination).await.unwrap();
+        let started = api
+            .call(
+                "start_download",
+                json!([{"url":"https://www.instagram.com/p/fixture","folder":destination,
+                    "mode":"image","name_preset":preset,"output_name":name}]),
+            )
+            .await;
+        assert_eq!(started, json!({"ok":true}));
+        let result = api.wait_for(&["done", "error"]).await;
+        assert_eq!(result["phase"], "done", "{result}");
+        assert_eq!(names(&destination), expected);
+    }
+    studio.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn engine_failures_explain_the_cause_without_credentials() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    let destination = work.path().join("downloads");
+    tokio::fs::create_dir(&destination).await.unwrap();
+    let (mut studio, api) = launch(work.path(), &engines, "error-line").await;
+    api.start(
+        "https://www.youtube.com/watch?v=fixture".into(),
+        &destination,
+        "video",
+    )
+    .await;
+    let result = api.wait_for(&["done", "error"]).await;
+    let message = result["error"].as_str().unwrap();
+    let (hint, detail) = message.split_once("\n\nรายละเอียด: ").expect(message);
+    assert!(!hint.contains("completing 0 files"), "{message}");
+    assert!(!hint.contains("yt-dlp"), "{message}");
+    assert!(detail.contains("HTTP Error 410: Gone"), "{message}");
+    assert!(detail.contains("media.example.invalid"), "{message}");
+    assert!(!message.contains("synthetic-secret"), "{message}");
+    assert!(!message.contains("private-warning"), "{message}");
+    studio.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn running_downloads_show_their_title_and_conversion() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    let destination = work.path().join("downloads");
+    tokio::fs::create_dir(&destination).await.unwrap();
+    let (mut studio, api) = launch(work.path(), &engines, "converting").await;
+    api.start(
+        "https://www.youtube.com/watch?v=fixture".into(),
+        &destination,
+        "video",
+    )
+    .await;
+    let result = api.wait_for(&["processing", "done", "error"]).await;
+    assert_eq!(result["phase"], "processing", "{result}");
+    assert_eq!(result["title"], "Fixture ไทย", "{result}");
+    assert_eq!(result["detail"], "กำลังรวมภาพและเสียง หรือแปลงไฟล์");
+    api.call("cancel_download", json!([])).await;
+    api.wait_for(&["cancelled"]).await;
+    studio.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn unavailable_previews_and_missing_folders_are_reported() {
+    let work = tempfile::tempdir().unwrap();
+    let engines = engine_fixture(work.path());
+    let (mut studio, api) = launch(work.path(), &engines, "").await;
+    for (url, mode, detail) in [
+        (
+            "https://www.youtube.com/playlist?list=fixture",
+            "video",
+            "ใช้ลิงก์คลิปโดยตรงเพื่อดูตัวอย่าง · คุณยังลองดาวน์โหลดลิงก์นี้ได้",
+        ),
+        (
+            "https://www.instagram.com/p/fixture",
+            "image",
+            "โหมดภาพอ่านโพสต์หรืออัลบั้มเมื่อเริ่มดาวน์โหลด คุณภาพต้นฉบับจะเก็บไฟล์ตามที่ต้นทางส่งให้",
+        ),
+    ] {
+        assert_eq!(
+            api.call("analyze_url", json!([{"url":url,"mode":mode}]))
+                .await,
+            json!({"unavailable":true,"detail":detail})
+        );
+    }
+    let link = "https://www.youtube.com/watch?v=fixture";
+    let preview = api.call("analyze_url", json!([{"url":link}])).await;
+    assert_eq!(preview["title"], "Fixture clip");
+    assert_eq!(preview["resolutions"], json!([720]));
+    let missing = work.path().join("missing");
+    assert_eq!(
+        api.call("save_preferences", json!([{"folder":missing}]))
+            .await,
+        json!({"error":"เลือกโฟลเดอร์ปลายทางที่มีอยู่ก่อน"})
+    );
+    assert!(!work.path().join("preferences.json").exists());
+
+    api.start(
+        "https://www.youtube.com/watch?v=fixture".into(),
+        work.path(),
+        "video",
+    )
+    .await;
+    let result = api.wait_for(&["done", "error"]).await;
+    assert_eq!(result["phase"], "done", "{result}");
+    for folder in [&result["folder"], &result["history"][0]["folder"]] {
+        assert!(!folder.as_str().unwrap().starts_with(r"\\?\"), "{folder}");
+    }
+    studio.kill().await.unwrap();
 }

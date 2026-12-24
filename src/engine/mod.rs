@@ -20,11 +20,13 @@ pub use process::{engine_output, tool};
 pub use request::{parse_url, JobRequest, MetadataRequest, Mode};
 
 use crate::files;
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, Result};
 use auth::direct_cookies;
 use conversion::{normalize_video, resize_image};
-use direct::{direct_filename, download_direct, image_post_host, DirectSource, NotImage};
-use external::{completed_on_error, external_media};
+use direct::{
+    direct_filename, download_direct, image_post_host, platform_label, DirectSource, NotMedia,
+};
+use external::external_media;
 use reqwest::Url;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -62,7 +64,9 @@ pub async fn download(
     let staging = tempfile::Builder::new()
         .prefix(".studio-download-")
         .tempdir_in(&request.folder)?;
+    files::hide(staging.path());
     let mut failure = None;
+    let mut recovered_title = None;
     let filename = direct_filename(request.mode, &request.cookies, url);
     let probe_image = request.mode == Mode::Image && !image_post_host(url);
     let direct = if filename.is_some() || probe_image {
@@ -83,7 +87,16 @@ pub async fn download(
         .await
         {
             Ok(file) => Some(file),
-            Err(error) if filename.is_none() && error.is::<NotImage>() => None,
+            // The media engines also understand pages whose address only looks
+            // like a file, so the selected file type is not final here.
+            Err(error)
+                if error.is::<NotMedia>()
+                    && (request.mode == Mode::Video
+                        || filename.is_none()
+                        || image_post_host(url)) =>
+            {
+                None
+            }
             Err(error) => return Err(error),
         }
     } else {
@@ -92,7 +105,7 @@ pub async fn download(
     let mut media = if let Some(file) = direct {
         vec![file]
     } else {
-        let result = external_media(
+        let (completed, outcome) = external_media(
             request,
             url,
             staging.path(),
@@ -101,13 +114,9 @@ pub async fn download(
             cancel,
             progress,
         )
-        .await;
-        let completed = result
-            .as_ref()
-            .err()
-            .map(completed_on_error)
-            .unwrap_or_default();
-        match result {
+        .await?;
+        match outcome {
+            Ok(()) => completed,
             Err(error)
                 if cancel.is_cancelled()
                     || request.mode == Mode::Image
@@ -120,20 +129,28 @@ pub async fn download(
                 failure = Some(error);
                 completed
             }
-            Err(original)
-                if request.mode != Mode::Image
-                    && !cancel.is_cancelled()
-                    && crate::archive::status_link(url).is_some() =>
-            {
+            Err(original) => {
                 progress(
                     json!({"phase":"connecting","detail":"โพสต์บน X ใช้ไม่ได้ · กำลังค้นหาสำเนาจาก Web Archive","progress_known":false,"percent":0}),
                 );
-                let Some(recovered) =
-                    crate::archive::recover(url, &request.quality, cancel).await?
-                else {
-                    return Err(original.context("ไม่พบสำเนาวิดีโอของโพสต์นี้ใน Web Archive"));
+                // An audio bitrate must not select a video height.
+                let height = match request.mode {
+                    Mode::Video => request.quality.as_str(),
+                    _ => "best",
                 };
-                progress(json!({"source":"X · Web Archive","title":recovered.stem}));
+                let recovered = match crate::archive::recover(url, height, cancel).await {
+                    Ok(Some(recovered)) => recovered,
+                    Ok(None) => {
+                        return Err(original.context(
+                            "โพสต์นี้อาจถูกลบไปแล้ว และยังไม่มีสำเนาวิดีโอใน Web Archive จึงกู้คืนไม่ได้",
+                        ))
+                    }
+                    Err(error) if cancel.is_cancelled() => return Err(error),
+                    Err(error) => return Err(original.context(error.to_string())),
+                };
+                progress(json!({"source":"X · Web Archive","title":recovered.title,
+                    "detail":"พบสำเนาที่เก็บไว้ · กำลังดาวน์โหลด"}));
+                recovered_title = Some(recovered.title);
                 if request.mode == Mode::Video {
                     vec![
                         download_direct(
@@ -153,7 +170,7 @@ pub async fn download(
                 } else {
                     let retry = staging.path().join("archive");
                     tokio::fs::create_dir(&retry).await?;
-                    external_media(
+                    let (completed, outcome) = external_media(
                         request,
                         &recovered.url,
                         &retry,
@@ -162,17 +179,22 @@ pub async fn download(
                         cancel,
                         progress,
                     )
-                    .await?
+                    .await?;
+                    failure = outcome.err();
+                    completed
                 }
             }
-            result => result?,
         }
     };
     if media.is_empty() {
         if let Some(error) = failure {
             return Err(error);
         }
-        bail!("The media engine returned no supported files.");
+        bail!(if request.mode == Mode::Image {
+            "No images found. Use a direct image-post or album URL, or an account with access."
+        } else {
+            "The media engine returned no supported files."
+        });
     }
     progress(json!({"phase":"processing","detail":"กำลังเตรียมไฟล์ให้พร้อม","speed":"","eta":""}));
 
@@ -183,30 +205,25 @@ pub async fn download(
             failure = Some(anyhow!("Download cancelled"));
         }
         let source = file.file_stem().unwrap_or_default().to_string_lossy();
-        let title = source
-            .rsplit_once(" [")
-            .map_or(source.as_ref(), |(title, _)| title);
+        let title = recovered_title.as_deref().unwrap_or_else(|| {
+            source
+                .rsplit_once(" [")
+                .map_or(source.as_ref(), |(title, _)| title)
+        });
         let mut stem = files::output_stem(
             &request.name_preset,
             &request.output_name,
             title,
             &source,
-            url.host_str().unwrap_or("media"),
+            platform_label(url),
         );
-        if multiple && request.name_preset == "custom" {
-            stem.push_str(&format!(" - {}", index + 1));
+        // Source names are already distinct and every random name is new.
+        if multiple && !matches!(request.name_preset.as_str(), "source" | "random") {
+            stem.push_str(&format!("-{:03}", index + 1));
         }
         let file = match request.mode {
             Mode::Image if request.quality != "best" && failure.is_none() => {
-                match resize_image(
-                    file.clone(),
-                    staging.path(),
-                    index,
-                    &request.quality,
-                    cancel,
-                )
-                .await
-                {
+                match resize_image(file.clone(), staging.path(), &request.quality, cancel).await {
                     Ok(resized) => resized,
                     Err(error) => {
                         // Keep the completed original even when conversion fails.
@@ -248,7 +265,7 @@ pub async fn download(
                 return Err(error
                     .context(format!(
                         "Completed originals remain in {}",
-                        recovery.display()
+                        files::display(&recovery)
                     ))
                     .context(SavedFiles(saved)));
             }

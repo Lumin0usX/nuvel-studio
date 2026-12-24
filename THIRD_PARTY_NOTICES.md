@@ -7,69 +7,54 @@ or restrict licenses granted by third parties for their own materials.
 Copyright © 2026 Lumin0usX. This notice is not distribution clearance for a whole
 executable. Public Windows and macOS binary releases remain **BLOCKED**.
 
-## Dependencies
+## Rust libraries
 
-Runtime and build dependencies include Python, yt-dlp and its optional
-dependencies, imageio-ffmpeg, FFmpeg, pywebview and its platform dependencies,
-and PyInstaller. Their licenses and notices are maintained by the respective
-upstream projects and in the installed packages.
+The application statically links the crates pinned in `Cargo.lock`. Each keeps
+its own copyright and license, stated in its package. List the exact versions
+and licenses compiled into a desktop build with:
 
-- Python: https://www.python.org/psf/license/
-- yt-dlp: https://github.com/yt-dlp/yt-dlp
-- mutagen (GPL-2.0-or-later; observed in an existing GUI PYZ): https://github.com/quodlibet/mutagen
-- imageio-ffmpeg: https://github.com/imageio/imageio-ffmpeg
-- FFmpeg: https://ffmpeg.org/legal.html
-- pywebview: https://github.com/r0x0r/pywebview
-- PyInstaller: https://github.com/pyinstaller/pyinstaller
-- gallery-dl (environment 1.32.17; packaged CLI/source 1.32.19: GPL version 2): https://github.com/mikf/gallery-dl
-- Pillow: https://github.com/python-pillow/Pillow
+```sh
+cargo tree --locked --features desktop -e normal --prefix none --format "{p} {l}"
+```
 
-Image-post extraction invokes gallery-dl as a separate command-line process.
-The source installer installs it into the Python environment. The Windows and
-macOS builders exclude gallery-dl from the GUI interpreter and package it as a
-separate command-line executable under `bin`. It is launched only as a child
-process. Its corresponding Python source, GPL-2.0 license and build description
-are included under `third-party/gallery-dl` in the bundled resources. Its code
-and license remain distinct from the terms of original project application code.
+Most crates offer MIT, Apache-2.0 or both. These carry other terms:
 
-**Distribution hold (2026-11-01):** the inspected frozen CLI combines GPLv2-only
-gallery-dl with Apache-2.0 requests. No applicable exception or compatible release
-has been verified. Separate execution from the GUI does not resolve the CLI's
-internal licensing question. A GPL-3.0-only original-code grant also does not
-provide a GPLv2-compatible grant for a copyrightable generated entry combined
-with GPLv2-only code. Preserve this independent review/blocker and all upstream
-notices; do not interpret the package layout as clearance for distribution.
+- `option-ext`: MPL-2.0. Unmodified source: https://crates.io/crates/option-ext
+- `webpki-roots` (Mozilla's certificate list): CDLA-Permissive-2.0
+- `matchit`, `subtle`: BSD-3-Clause, for `matchit` together with MIT
+- `rustls-webpki`, `untrusted`: ISC
+- `zlib-rs`: Zlib
+- The ICU4X crates (`icu_*`, `zerovec`, `yoke`, `litemap`, `writeable` and
+  related): Unicode-3.0
 
+The desktop window uses `tao` and `wry` from the Tauri project
+(https://github.com/tauri-apps). On Windows it displays through the installed
+Microsoft Edge WebView2 Runtime, on macOS through WebKit and on Linux through
+WebKitGTK. Those runtimes are not part of this repository or its packages.
 
-Before distributing a packaged application, review the exact dependency
-versions and FFmpeg build that are included, preserve their required notices,
-and satisfy any applicable source-distribution requirements. Private hosting
-and this project's GPL-3.0-only choice do not remove those
-obligations. Generated applications and binaries are excluded from this
-source repository by default.
+Packages do not yet include the full license text of every linked crate. Add
+those texts before distributing a binary to others.
 
-The 2026-10-31 audit is **not a distribution clearance**. Both inspected macOS
-FFmpeg files identify as GPL version 2 or later and enable GPL components;
-the BSD license of the imageio-ffmpeg Python wrapper is not FFmpeg's license.
-The current Windows executable has not been attested in this audit. Matching
-FFmpeg/library source and build materials have not been supplied by this tree.
-Gallery-dl's copied Python source does not by itself establish completeness for
-its whole frozen executable, dependencies and bootloader. See `legal/AUDIT.md`.
+## Media engines
 
-The old GUI also contains PyInstaller build-utility modules, whose file-specific
-license/exception scope needs separate review. Both GUI builders now exclude `PyInstaller` and
-`yt_dlp.__pyinstaller`; no new binary has verified the exclusion yet. Preserve
-the exception/notices for covered loader files and runtime hooks. The existing
-Mac app also redistributes WebView2/.NET DLLs and native Python/Pillow/curl/SSL
-libraries whose exact notices and license/source obligations require review;
-their wrapper licenses do not license every embedded component.
+The application starts yt-dlp, gallery-dl and FFmpeg as separate programs and
+contains none of their code. A normal local build uses the copies installed on
+the computer. `install.bat` can install them through winget from their own
+publishers. An engine bundle is included only when the person building sets
+`NUVEL_ENGINE_DIR`.
 
-New builders require an explicit source-bearing LGPL FFmpeg bundle through
-`NUVEL_FFMPEG_BUNDLE`, exclude imageio-ffmpeg from the GUI package, and include
-the supplied source/build materials under `third-party/ffmpeg`. This migration
-is incomplete: no replacement LGPL binary or native package has passed acceptance
-in this audit. Source development can still use the GPL imageio binary; old
-packages are unaffected. See `legal/FFMPEG-LGPL.md`.
+- yt-dlp (Unlicense; standalone builds include components under other
+  licenses): https://github.com/yt-dlp/yt-dlp
+- gallery-dl (GPL-2.0-only): https://github.com/mikf/gallery-dl
+- FFmpeg (LGPL or GPL, depending on the build): https://ffmpeg.org/legal.html
+
+Distributing a package that contains these programs brings their own source and
+notice obligations. The earlier review also found an unresolved license question
+in frozen gallery-dl builds that combine GPL-2.0-only code with Apache-2.0
+libraries. Neither starting them as separate programs nor this project's
+GPL-3.0-only license settles those points. The dated review of the former
+Python packages is kept in `legal/AUDIT.md`, `legal/DEPENDENCIES.md` and
+`legal/FFMPEG-LGPL.md`; it does not describe the current Rust packages.
 
 ## Bundled fonts
 
@@ -104,7 +89,6 @@ is not an upstream license or third-party clearance. Local Strategy B history
 remediation replaced the inventoried artwork with Feather-derived neutral assets
 and replaced the historical SVG symbol definitions. This does not establish
 removal from GitHub, caches, other clones or previously distributed packages.
-`build_platform_icons.py` remains the legacy command name for the text catalog.
 
 The owner confirms the supplied 03-Fluid kit is **AI-generated artwork created
 using OpenAI ChatGPT Image Generation at the direction of the project owner.**

@@ -31,7 +31,7 @@ Source-specific filtering is verified for direct-image requests. The broader
 yt-dlp/gallery-dl account/extractor behavior still requires review; authentication
 does not establish permission to download.
 
-Keep the OS, Python trust store and audited dependencies current. Never turn off
+Keep the OS, media engines and audited dependencies current. Never turn off
 TLS verification, native startup checks, hash checks, archive validation or the
 LGPL build gate to make a package succeed. Dependency tools do not replace
 native library/SDK review. This repository's workflows do not upload or publish

@@ -6,7 +6,7 @@ remain separate tools; the Rust application does not import Python modules.
 ## Existing source checkouts
 
 Install stable Rust with the platform build prerequisites, update a clean
-`main` checkout with Git, then run `build_windows.bat` on Windows or
+`main` checkout with Git, then run `install.bat` on Windows or
 `./build_macos.command` on macOS. Old Python source updaters cannot migrate
 the checkout automatically; use Git and the Rust builder for this one-time
 transition. Builds use a fresh output directory and preserve the previous app.

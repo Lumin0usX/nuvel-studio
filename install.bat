@@ -1,4 +1,7 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-only
-call "%~dp0build_windows.bat"
-exit /b %errorlevel%
+rem Windows blocks local scripts by default; this applies to this process only.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup_windows.ps1" %*
+set "NUVEL_EXIT=%errorlevel%"
+if "%~1"=="" pause
+exit /b %NUVEL_EXIT%

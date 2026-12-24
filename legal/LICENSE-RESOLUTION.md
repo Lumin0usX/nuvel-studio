@@ -797,7 +797,7 @@ This task modified **107 existing files** and added **2 files**. The list below 
 
 ### Documentation
 
-- [BUILD-VERIFICATION.md](../BUILD-VERIFICATION.md)
+- `BUILD-VERIFICATION.md` (removed after the Rust rewrite; see Git history)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 - [README.md](../README.md)
 - [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
